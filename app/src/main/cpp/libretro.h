@@ -3,10 +3,16 @@
 
 /*
  * Minimal subset of the libretro API header, bundled so the frontend builds
- * without network access. scripts/build_cores.sh + the CI workflow replace
+ * without network access. scripts/fetch-cores.sh + the CI workflow replace
  * this file with the canonical header from libretro/RetroArch before
  * compiling. The subset below covers everything OneMEmu's frontend uses;
  * struct layouts and enum values match the official libretro.h ABI.
+ *
+ * NOTE: an earlier revision of this bundled header shipped WRONG environment
+ * command IDs (SHUTDOWN 19->7, SET_PERFORMANCE_LEVEL 25->8, SET_INPUT_DESCRIPTORS
+ * 30->11, SET_SUPPORT_NO_GAME 24->18, SET_GEOMETRY 33->37, GET_INPUT_BITMASKS
+ * 51->51|EXPERIMENTAL), which made the frontend misinterpret core requests.
+ * All values below are the canonical ones.
  */
 
 #include <stddef.h>
@@ -68,26 +74,32 @@ enum retro_pixel_format {
 #define RETRO_MEMORY_RTC        1
 #define RETRO_MEMORY_SYSTEM_RAM 2
 
+#define RETRO_ENVIRONMENT_EXPERIMENTAL 0x10000
+
 /* Environment command IDs — values must match the canonical libretro.h. */
+#define RETRO_ENVIRONMENT_GET_OVERSCAN                  2
 #define RETRO_ENVIRONMENT_GET_CAN_DUPE                  3
 #define RETRO_ENVIRONMENT_SET_MESSAGE                   6
-#define RETRO_ENVIRONMENT_SHUTDOWN                      19
-#define RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL         25
+#define RETRO_ENVIRONMENT_SHUTDOWN                      7
+#define RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL         8
 #define RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY          9
 #define RETRO_ENVIRONMENT_SET_PIXEL_FORMAT              10
-#define RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS         30
+#define RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS         11
 #define RETRO_ENVIRONMENT_SET_HW_RENDER                 14
 #define RETRO_ENVIRONMENT_GET_VARIABLE                  15
 #define RETRO_ENVIRONMENT_SET_VARIABLES                 16
 #define RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE           17
-#define RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME           24
+#define RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME           18
+#define RETRO_ENVIRONMENT_GET_LIBRETRO_PATH             19
+#define RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES 24
 #define RETRO_ENVIRONMENT_GET_LOG_INTERFACE             27
+#define RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY     30
 #define RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY            31
 #define RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO            32
-#define RETRO_ENVIRONMENT_SET_GEOMETRY                  33
-#define RETRO_ENVIRONMENT_GET_INPUT_BITMASKS            51
-#define RETRO_ENVIRONMENT_EXPERIMENTAL                  0x10000
+#define RETRO_ENVIRONMENT_SET_PROC_ADDRESS_CALLBACK     33
+#define RETRO_ENVIRONMENT_SET_GEOMETRY                  37
 #define RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER (40 | RETRO_ENVIRONMENT_EXPERIMENTAL)
+#define RETRO_ENVIRONMENT_GET_INPUT_BITMASKS            (51 | RETRO_ENVIRONMENT_EXPERIMENTAL)
 
 /* --- Structs --------------------------------------------------------------- */
 
