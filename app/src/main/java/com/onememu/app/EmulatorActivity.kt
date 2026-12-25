@@ -37,7 +37,7 @@ import java.nio.ByteBuffer
  */
 class EmulatorActivity : AppCompatActivity() {
 
-    private companion object {
+    companion object {
         const val EXTRA_ROM_PATH = "rom_path"
     }
 
@@ -220,7 +220,8 @@ class EmulatorActivity : AppCompatActivity() {
             "gba" -> "mgba"
             else -> return null
         }
-        val file = File(applicationInfo.nativeLibraryDir, "${core}_libretro.so")
+        // Cores are packaged by scripts/fetch-cores.sh as lib<core>_libretro.so.
+        val file = File(applicationInfo.nativeLibraryDir, "lib${core}_libretro.so")
         return if (file.exists()) file.absolutePath else null
     }
 
