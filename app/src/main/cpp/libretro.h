@@ -3,10 +3,10 @@
 
 /*
  * Minimal subset of the libretro API header, bundled so the frontend builds
- * without network access. scripts/fetch-cores.sh replaces this file with the
- * canonical header from libretro/RetroArch when available. The subset below
- * covers everything OneMEmu's frontend uses; struct layouts and enum values
- * match the official libretro.h ABI.
+ * without network access. scripts/build_cores.sh + the CI workflow replace
+ * this file with the canonical header from libretro/RetroArch before
+ * compiling. The subset below covers everything OneMEmu's frontend uses;
+ * struct layouts and enum values match the official libretro.h ABI.
  */
 
 #include <stddef.h>
@@ -50,26 +50,42 @@ enum retro_pixel_format {
 #define RETRO_DEVICE_JOYPAD  1
 #define RETRO_DEVICE_ANALOG  5
 
+#define RETRO_DEVICE_ID_JOYPAD_B      0
+#define RETRO_DEVICE_ID_JOYPAD_Y      1
+#define RETRO_DEVICE_ID_JOYPAD_SELECT 2
+#define RETRO_DEVICE_ID_JOYPAD_START  3
+#define RETRO_DEVICE_ID_JOYPAD_UP     4
+#define RETRO_DEVICE_ID_JOYPAD_DOWN   5
+#define RETRO_DEVICE_ID_JOYPAD_LEFT   6
+#define RETRO_DEVICE_ID_JOYPAD_RIGHT  7
+#define RETRO_DEVICE_ID_JOYPAD_A      8
+#define RETRO_DEVICE_ID_JOYPAD_X      9
+#define RETRO_DEVICE_ID_JOYPAD_L      10
+#define RETRO_DEVICE_ID_JOYPAD_R      11
+#define RETRO_DEVICE_ID_JOYPAD_MASK   256
+
 #define RETRO_MEMORY_SAVE_RAM   0
 #define RETRO_MEMORY_RTC        1
 #define RETRO_MEMORY_SYSTEM_RAM 2
 
+/* Environment command IDs — values must match the canonical libretro.h. */
 #define RETRO_ENVIRONMENT_GET_CAN_DUPE                  3
 #define RETRO_ENVIRONMENT_SET_MESSAGE                   6
-#define RETRO_ENVIRONMENT_SHUTDOWN                      7
-#define RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL         8
+#define RETRO_ENVIRONMENT_SHUTDOWN                      19
+#define RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL         25
 #define RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY          9
 #define RETRO_ENVIRONMENT_SET_PIXEL_FORMAT              10
-#define RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS         11
+#define RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS         30
 #define RETRO_ENVIRONMENT_SET_HW_RENDER                 14
 #define RETRO_ENVIRONMENT_GET_VARIABLE                  15
 #define RETRO_ENVIRONMENT_SET_VARIABLES                 16
 #define RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE           17
-#define RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME           18
+#define RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME           24
 #define RETRO_ENVIRONMENT_GET_LOG_INTERFACE             27
 #define RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY            31
 #define RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO            32
-#define RETRO_ENVIRONMENT_SET_GEOMETRY                  37
+#define RETRO_ENVIRONMENT_SET_GEOMETRY                  33
+#define RETRO_ENVIRONMENT_GET_INPUT_BITMASKS            51
 #define RETRO_ENVIRONMENT_EXPERIMENTAL                  0x10000
 #define RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER (40 | RETRO_ENVIRONMENT_EXPERIMENTAL)
 

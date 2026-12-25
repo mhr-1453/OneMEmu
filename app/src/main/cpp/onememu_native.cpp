@@ -3,12 +3,19 @@
 // The Kotlin side (com.onememu.app.core.OnememuNative) calls:
 //   nativeLoadGame(corePath, romPath, romData, systemDir, saveDir)
 //   nativeStartGame(callbacks)   -> spawns the emulation thread
-//   nativeStopGame() / nativeReset() / nativeSetJoypad(port, mask)
+//   nativeStopGame() / nativeReset() / nativeSetPaused(paused)
+//   nativeSetJoypad(port, mask)
 //   nativeSerializeState() / nativeUnserializeState(bytes)
 //   nativeSaveSram() / nativeLoadSram(bytes)
 //
-// Cores are prebuilt libretro .so files (downloaded by scripts/fetch-cores.sh
-// into app/src/main/jniLibs) and are loaded with dlopen() at runtime.
+// The Kotlin callback object must expose:
+//   onVideoFrame(ByteBuffer, int, int)   -> (Ljava/nio/ByteBuffer;II)V
+//   onAudio(ByteBuffer, int)             -> (Ljava/nio/ByteBuffer;I)V
+//   onAvInfo(double, double, double, int, int) -> (DDII)V
+//   onCoreError(String)                  -> (Ljava/lang/String;)V
+//
+// Cores are built in CI (scripts/build_cores.sh) and are loaded with
+// dlopen() from the APK's nativeLibraryDir at runtime.
 
 #include <jni.h>
 #include <dlfcn.h>
@@ -108,6 +115,11 @@ jobject g_frame_buf = nullptr;
 unsigned g_frame_w = 0;
 unsigned g_frame_h = 0;
 bool g_frame_ready = false;
+// Every buffer ever handed to Kotlin stays valid until the core is unloaded:
+// DirectByteBuffers created with NewDirectByteBuffer do not own their memory,
+// so the previous allocation is kept alive while Kotlin may still hold a
+// reference to it (the render thread copies from it one frame behind).
+std::vector<uint8_t *> g_frame_allocs;
 
 // Audio output
 int16_t *g_audio_ptr = nullptr;
@@ -231,8 +243,15 @@ void ensure_frame_buffer(unsigned width, unsigned height) {
     const size_t needed = static_cast<size_t>(width) * height * 4 + 64;
     if (g_frame_ptr && needed <= g_frame_cap) return;
 
-    uint8_t *next = static_cast<uint8_t *>(realloc(g_frame_ptr, needed));
+    // Allocate a fresh buffer and keep the previous one alive instead of
+    // realloc()ing in place: Kotlin may still hold a DirectByteBuffer
+    // referencing the old allocation for one more frame.
+    uint8_t *next = static_cast<uint8_t *>(malloc(needed));
     if (!next) return;
+    if (g_frame_ptr && g_frame_cap > 0) {
+        std::memcpy(next, g_frame_ptr, g_frame_cap);
+        g_frame_allocs.push_back(g_frame_ptr);
+    }
     g_frame_ptr = next;
     g_frame_cap = needed;
 
@@ -436,6 +455,10 @@ void unload_core_locked(JNIEnv *env) {
         if (g_bridge_obj) env->DeleteGlobalRef(g_bridge_obj);
     }
     g_frame_buf = nullptr;
+    for (uint8_t *alloc : g_frame_allocs) {
+        free(alloc);
+    }
+    g_frame_allocs.clear();
     free(g_frame_ptr);
     g_frame_ptr = nullptr;
     g_frame_cap = 0;
@@ -662,7 +685,7 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
 
     jclass cls = env->GetObjectClass(callbacks);
     g_mid_video = env->GetMethodID(cls, "onVideoFrame", "(Ljava/nio/ByteBuffer;II)V");
-    g_mid_audio = env->GetMethodID(cls, "onAudio", "(Ljava/nio/ShortBuffer;I)V");
+    g_mid_audio = env->GetMethodID(cls, "onAudio", "(Ljava/nio/ByteBuffer;I)V");
     g_mid_avinfo = env->GetMethodID(cls, "onAvInfo", "(DDII)V");
     g_mid_error = env->GetMethodID(cls, "onCoreError", "(Ljava/lang/String;)V");
     env->DeleteLocalRef(cls);
@@ -690,6 +713,13 @@ Java_com_onememu_app_core_OnememuNative_nativeStopGame(JNIEnv * /*env*/,
     if (!g_running.load()) return;
     g_running.store(false);
     if (g_thread.joinable()) g_thread.join();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_onememu_app_core_OnememuNative_nativeSetPaused(JNIEnv * /*env*/,
+                                                        jobject /*thiz*/,
+                                                        jboolean paused) {
+    g_paused.store(paused == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT void JNICALL
