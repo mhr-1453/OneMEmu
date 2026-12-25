@@ -1,0 +1,157 @@
+package com.onememu.app.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.zip.ZipInputStream
+
+enum class Platform(val label: String, val color: Long) {
+    NES("NES", 0xFFE4573C),
+    SNES("SNES", 0xFF7C5CFF),
+    GB("GB", 0xFF92C83E),
+    GBC("GBC", 0xFF35B5AC),
+    GBA("GBA", 0xFF4A90D9);
+
+    companion object {
+        fun fromExtension(ext: String): Platform? = when (ext) {
+            "nes", "fds", "unf", "unif" -> NES
+            "sfc", "smc" -> SNES
+            "gb" -> GB
+            "gbc" -> GBC
+            "gba" -> GBA
+            else -> null
+        }
+    }
+}
+
+data class GameEntry(
+    val title: String,
+    val path: String,
+    val platform: Platform
+)
+
+/**
+ * Local game library persisted in SharedPreferences. ROM files are copied
+ * into the app's private storage so no storage permission is required.
+ */
+object GameLibrary {
+
+    private const val PREFS = "onememu_library"
+    private const val KEY = "games"
+
+    private val romExtensions = setOf("nes", "fds", "unf", "unif", "sfc", "smc", "gb", "gbc", "gba")
+
+    fun load(context: Context): MutableList<GameEntry> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, null) ?: return mutableListOf()
+        val out = mutableListOf<GameEntry>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                out.add(
+                    GameEntry(
+                        title = obj.getString("title"),
+                        path = obj.getString("path"),
+                        platform = Platform.valueOf(obj.getString("platform"))
+                    )
+                )
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    fun save(context: Context, games: List<GameEntry>) {
+        val arr = JSONArray()
+        for (game in games) {
+            val obj = JSONObject()
+            obj.put("title", game.title)
+            obj.put("path", game.path)
+            obj.put("platform", game.platform.name)
+            arr.put(obj)
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, arr.toString()).apply()
+    }
+
+    /** Copies every supported ROM found in the picked folder into the library. */
+    fun importFrom(context: Context, treeUri: Uri): Int {
+        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return 0
+        val romsDir = File(context.filesDir, "roms").apply { mkdirs() }
+        val games = load(context)
+        var added = 0
+
+        for (doc in root.listFiles()) {
+            val name = doc.name ?: continue
+            val ext = name.substringAfterLast('.', "").lowercase()
+            when (ext) {
+                in romExtensions -> {
+                    val dest = File(romsDir, sanitize(name))
+                    val input = context.contentResolver.openInputStream(doc.uri)
+                    if (input == null) continue
+                    input.use { source ->
+                        dest.outputStream().use { source.copyTo(it) }
+                    }
+                    if (addEntry(games, dest)) added++
+                }
+                "zip" -> {
+                    val extracted = unzipFirstRom(context, doc.uri, romsDir)
+                    if (extracted != null && addEntry(games, extracted)) added++
+                }
+            }
+        }
+        if (added > 0) save(context, games)
+        return added
+    }
+
+    fun remove(context: Context, entry: GameEntry) {
+        save(context, load(context).filterNot { it.path == entry.path })
+        try {
+            File(entry.path).delete()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun addEntry(games: MutableList<GameEntry>, file: File): Boolean {
+        val ext = file.extension.lowercase()
+        val platform = Platform.fromExtension(ext) ?: return false
+        if (games.any { it.path == file.absolutePath }) return false
+        games.add(GameEntry(file.nameWithoutExtension, file.absolutePath, platform))
+        return true
+    }
+
+    private fun unzipFirstRom(context: Context, uri: Uri, destDir: File): File? {
+        return try {
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            input.use { stream ->
+                ZipInputStream(stream).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            val name = entry.name.substringAfterLast('/')
+                            val ext = name.substringAfterLast('.', "").lowercase()
+                            if (Platform.fromExtension(ext) != null) {
+                                val dest = File(destDir, sanitize(name))
+                                dest.outputStream().use { zip.copyTo(it) }
+                                return dest
+                            }
+                        }
+                        entry = zip.nextEntry
+                    }
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun sanitize(name: String): String {
+        val clean = name.replace(Regex("[^A-Za-z0-9._ ()-]"), "_")
+        return if (clean.endsWith(".zip")) clean.dropLast(4) else clean
+    }
+}

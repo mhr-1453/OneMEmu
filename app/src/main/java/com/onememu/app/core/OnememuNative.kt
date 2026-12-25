@@ -1,0 +1,58 @@
+package com.onememu.app.core
+
+import java.nio.ByteBuffer
+
+/**
+ * JNI bridge to the native libretro frontend (libonememu.so).
+ *
+ * The C++ side resolves the [Callbacks] methods by name, so their
+ * signatures must stay in sync with onememu_native.cpp:
+ *   onVideoFrame(ByteBuffer, int, int)  -> (Ljava/nio/ByteBuffer;II)V
+ *   onAudio(ByteBuffer, int)            -> (Ljava/nio/ByteBuffer;I)V
+ *   onAvInfo(double, double, double, int, int) -> (DDII)V
+ *   onCoreError(String)                 -> (Ljava/lang/String;)V
+ */
+object OnememuNative {
+
+    interface Callbacks {
+        /** RGBA8888 frame produced by the core, called from the emulation thread. */
+        fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int)
+
+        /** PCM16 interleaved stereo audio chunk, called from the emulation thread. */
+        fun onAudio(samples: ByteBuffer, frames: Int)
+
+        /** Timing/geometry negotiated with the core. */
+        fun onAvInfo(fps: Double, sampleRate: Double, aspect: Double, maxWidth: Int, maxHeight: Int)
+
+        /** Fatal core error. */
+        fun onCoreError(message: String)
+    }
+
+    init {
+        System.loadLibrary("onememu")
+    }
+
+    /** Loads the core (dlopen) and the ROM. Call once before [nativeStartGame]. */
+    external fun nativeLoadGame(
+        corePath: String,
+        romPath: String,
+        romData: ByteArray,
+        systemDir: String,
+        saveDir: String
+    ): Boolean
+
+    /** Spawns the emulation thread. */
+    external fun nativeStartGame(callbacks: Callbacks): Boolean
+
+    external fun nativeStopGame()
+    external fun nativeReset()
+    external fun nativeSetPaused(paused: Boolean)
+
+    /** Joypad state as a bitmask of RETRO_DEVICE_ID_JOYPAD_* bits. */
+    external fun nativeSetJoypad(port: Int, mask: Int)
+
+    external fun nativeSerializeState(): ByteArray?
+    external fun nativeUnserializeState(data: ByteArray): Boolean
+    external fun nativeSaveSram(): ByteArray?
+    external fun nativeLoadSram(data: ByteArray): Boolean
+}
