@@ -277,7 +277,9 @@ class EmulatorActivity : AppCompatActivity() {
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_GAME)
+                    // AudioAttributes has no CONTENT_TYPE_GAME constant; games use
+                    // USAGE_GAME together with CONTENT_TYPE_MUSIC.
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build()
             )
             .setAudioFormat(
