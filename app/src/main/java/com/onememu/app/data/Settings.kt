@@ -32,4 +32,10 @@ object Settings {
     fun frameSkip(context: Context) = prefs(context).getInt("frame_skip", 0)
     fun setFrameSkip(context: Context, value: Int) =
         prefs(context).edit().putInt("frame_skip", value).apply()
+
+    fun gamepadSkin(context: Context): GamepadSkin =
+        GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.NEON.id))
+
+    fun setGamepadSkin(context: Context, value: GamepadSkin) =
+        prefs(context).edit().putString("gamepad_skin", value.id).apply()
 }

@@ -11,6 +11,7 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import com.onememu.app.data.GamepadSkin
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -44,6 +45,17 @@ class TouchControllerView @JvmOverloads constructor(
 
     /** Set from the Settings screen; false disables button haptics. */
     var hapticsEnabled = true
+
+    var skin: GamepadSkin = GamepadSkin.NEON
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    private val neon: Boolean
+        get() = skin == GamepadSkin.NEON
 
     private var mask = 0
     private val pressedIds = HashSet<Int>()
@@ -155,16 +167,20 @@ class TouchControllerView @JvmOverloads constructor(
         val horiz = RectF(dpadCx - dpadR, dpadCy - half, dpadCx + dpadR, dpadCy + half)
         val vert = RectF(dpadCx - half, dpadCy - dpadR, dpadCx + half, dpadCy + dpadR)
         val rr = half * 0.9f
-        fillPaint.color = TRANSLUCENT_FILL.toInt()
+        fillPaint.color = if (neon) 0xB3111827.toInt() else TRANSLUCENT_FILL.toInt()
         canvas.drawRoundRect(horiz, rr, rr, fillPaint)
         canvas.drawRoundRect(vert, rr, rr, fillPaint)
-        strokePaint.color = 0x99FFFFFF.toInt()
+        strokePaint.color = if (neon) 0xFF8B78FF.toInt() else 0x99FFFFFF.toInt()
         canvas.drawRoundRect(horiz, rr, rr, strokePaint)
         canvas.drawRoundRect(vert, rr, rr, strokePaint)
         drawArrow(canvas, 0f, -1f, BTN_UP)
         drawArrow(canvas, 0f, 1f, BTN_DOWN)
         drawArrow(canvas, -1f, 0f, BTN_LEFT)
         drawArrow(canvas, 1f, 0f, BTN_RIGHT)
+        if (neon) {
+            fillPaint.color = 0xFF8B78FF.toInt()
+            canvas.drawCircle(dpadCx, dpadCy, dpadThick * 0.22f, fillPaint)
+        }
     }
 
     private fun drawArrow(canvas: Canvas, dx: Float, dy: Float, id: Int) {
@@ -179,17 +195,39 @@ class TouchControllerView @JvmOverloads constructor(
         path.lineTo(baseX + px, baseY + py)
         path.lineTo(baseX - px, baseY - py)
         path.close()
-        fillPaint.color = if (id in pressedIds) 0xAAFFFFFF.toInt() else 0x66FFFFFF.toInt()
+        fillPaint.color = when {
+            id in pressedIds && neon -> 0xFF8B78FF.toInt()
+            id in pressedIds -> 0xAAFFFFFF.toInt()
+            neon -> 0xFFB8C3D6.toInt()
+            else -> 0x66FFFFFF.toInt()
+        }
         canvas.drawPath(path, fillPaint)
     }
 
     private fun drawRoundButton(canvas: Canvas, cx: Float, cy: Float, label: String, color: Int, id: Int) {
         val pressed = id in pressedIds
-        fillPaint.color = if (pressed) 0xB3FFFFFF.toInt() else TRANSLUCENT_FILL.toInt()
+        if (neon) {
+            fillPaint.color = if (pressed) color else 0x334D4D6B.toInt()
+            canvas.drawCircle(cx, cy, abxyR + abxyR * 0.14f, fillPaint)
+        }
+        fillPaint.color = when {
+            pressed && neon -> color
+            pressed -> 0xB3FFFFFF.toInt()
+            neon -> 0xB3111827.toInt()
+            else -> TRANSLUCENT_FILL.toInt()
+        }
         canvas.drawCircle(cx, cy, abxyR, fillPaint)
-        strokePaint.color = if (pressed) Color.WHITE else 0x99FFFFFF.toInt()
+        strokePaint.color = when {
+            pressed -> Color.WHITE
+            neon -> color
+            else -> 0x99FFFFFF.toInt()
+        }
         canvas.drawCircle(cx, cy, abxyR, strokePaint)
-        textPaint.color = if (pressed) 0xFF16161E.toInt() else color
+        textPaint.color = when {
+            pressed -> 0xFF16161E.toInt()
+            neon -> Color.WHITE
+            else -> color
+        }
         val ty = cy - (textPaint.ascent() + textPaint.descent()) / 2f
         canvas.drawText(label, cx, ty, textPaint)
     }
@@ -197,9 +235,14 @@ class TouchControllerView @JvmOverloads constructor(
     private fun drawShoulder(canvas: Canvas, rect: RectF, label: String, id: Int) {
         val pressed = id in pressedIds
         val rr = rect.height() / 2f
-        fillPaint.color = if (pressed) 0xB3FFFFFF.toInt() else 0x40000000.toInt()
+        fillPaint.color = when {
+            pressed && neon -> 0xFF8B78FF.toInt()
+            pressed -> 0xB3FFFFFF.toInt()
+            neon -> 0xB3111827.toInt()
+            else -> 0x40000000.toInt()
+        }
         canvas.drawRoundRect(rect, rr, rr, fillPaint)
-        strokePaint.color = 0x99FFFFFF.toInt()
+        strokePaint.color = if (neon) 0xFF8B78FF.toInt() else 0x99FFFFFF.toInt()
         canvas.drawRoundRect(rect, rr, rr, strokePaint)
         textPaint.color = if (pressed) 0xFF16161E.toInt() else Color.WHITE
         val ty = rect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
@@ -209,9 +252,14 @@ class TouchControllerView @JvmOverloads constructor(
     private fun drawPill(canvas: Canvas, rect: RectF, label: String, id: Int) {
         val pressed = id in pressedIds
         val rr = rect.height() / 2f
-        fillPaint.color = if (pressed) 0xB3FFFFFF.toInt() else 0x40000000.toInt()
+        fillPaint.color = when {
+            pressed && neon -> 0xFF8B78FF.toInt()
+            pressed -> 0xB3FFFFFF.toInt()
+            neon -> 0xB3111827.toInt()
+            else -> 0x40000000.toInt()
+        }
         canvas.drawRoundRect(rect, rr, rr, fillPaint)
-        strokePaint.color = 0x99FFFFFF.toInt()
+        strokePaint.color = if (neon) 0xFF8B78FF.toInt() else 0x99FFFFFF.toInt()
         canvas.drawRoundRect(rect, rr, rr, strokePaint)
         textPaint.color = if (pressed) 0xFF16161E.toInt() else Color.WHITE
         val ty = rect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f

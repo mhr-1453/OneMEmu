@@ -56,6 +56,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -139,6 +140,10 @@ private fun MainTabsScreen() {
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(tab.label, fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 actions = {
                     IconButton(onClick = {
                         context.startActivity(Intent(context, SettingsActivity::class.java))
@@ -341,6 +346,7 @@ private fun SystemsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelect(platform) },
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant
                         )
@@ -351,7 +357,7 @@ private fun SystemsTab(
                         ) {
                             Box(
                                 Modifier
-                                    .background(Color(platform.color), RoundedCornerShape(6.dp))
+                                    .background(Color(platform.color), RoundedCornerShape(8.dp))
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
@@ -432,7 +438,19 @@ private fun EmptyState(title: String, message: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Icon(
+            imageVector = Icons.Filled.Gamepad,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(42.dp)
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            title,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold
+        )
         Spacer(Modifier.height(10.dp))
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
     }
@@ -450,13 +468,14 @@ private fun GameCard(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .background(Color(game.platform.color), RoundedCornerShape(6.dp))
+                        .background(Color(game.platform.color), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
@@ -494,12 +513,13 @@ private fun RecentCard(game: GameEntry, onClick: () -> Unit) {
         modifier = Modifier
             .width(120.dp)
             .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(10.dp)) {
             Box(
                 Modifier
-                    .background(Color(game.platform.color), RoundedCornerShape(6.dp))
+                    .background(Color(game.platform.color), RoundedCornerShape(8.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(

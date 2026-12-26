@@ -181,6 +181,7 @@ class EmulatorActivity : AppCompatActivity() {
         bilinear = Settings.bilinear(this)
         if (::controller.isInitialized) {
             controller.hapticsEnabled = Settings.haptics(this)
+            controller.skin = Settings.gamepadSkin(this)
         }
     }
 
@@ -213,6 +214,7 @@ class EmulatorActivity : AppCompatActivity() {
 
         controller = TouchControllerView(this)
         controller.hapticsEnabled = Settings.haptics(this)
+        controller.skin = Settings.gamepadSkin(this)
         controller.onMaskChange = { mask ->
             if (running) OnememuNative.nativeSetJoypad(0, mask)
         }
