@@ -167,7 +167,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 Text(
-                    "Otomatik, NES, SNES, Game Boy ve Game Boy Advance için özel yerleşim kullanır.",
+                    "Delta emulator tarzında; NES, SNES, GB, GBC ve GBA için otomatik konsol skinleri.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )

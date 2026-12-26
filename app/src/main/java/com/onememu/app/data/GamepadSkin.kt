@@ -1,7 +1,7 @@
 package com.onememu.app.data
 
 enum class GamepadSkin(val id: String, val label: String) {
-    AUTO("auto", "Otomatik"),
+    AUTO("auto", "Delta"),
     CLASSIC("classic", "Klasik"),
     NEON("neon", "Neon");
 
