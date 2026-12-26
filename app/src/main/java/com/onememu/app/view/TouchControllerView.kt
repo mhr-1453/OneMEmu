@@ -42,6 +42,9 @@ class TouchControllerView @JvmOverloads constructor(
 
     var onMaskChange: ((Int) -> Unit)? = null
 
+    /** Set from the Settings screen; false disables button haptics. */
+    var hapticsEnabled = true
+
     private var mask = 0
     private val pressedIds = HashSet<Int>()
 
@@ -308,7 +311,9 @@ class TouchControllerView @JvmOverloads constructor(
         if (pressedIds.add(id)) {
             mask = mask or (1 shl id)
             onMaskChange?.invoke(mask)
-            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (hapticsEnabled) {
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            }
         }
     }
 
