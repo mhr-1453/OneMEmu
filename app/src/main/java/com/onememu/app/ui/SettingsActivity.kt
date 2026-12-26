@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onememu.app.CrashReportDialog
 import com.onememu.app.data.GamepadSkin
+import com.onememu.app.data.RetroArchShader
 import com.onememu.app.data.Settings
 
 class SettingsActivity : ComponentActivity() {
@@ -66,6 +67,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var haptics by remember { mutableStateOf(Settings.haptics(context)) }
     var frameSkip by remember { mutableStateOf(Settings.frameSkip(context)) }
     var gamepadSkin by remember { mutableStateOf(Settings.gamepadSkin(context)) }
+    var shader by remember { mutableStateOf(Settings.retroShader(context)) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -133,6 +135,30 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
                 Text(
                     "Zayıf cihazlarda daha akıcı görünüm için bazı kareleri göstermez.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                Text(
+                    "RetroArch shaderları",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RetroArchShader.entries.forEach { preset ->
+                        FilterChip(
+                            shape = RoundedCornerShape(20.dp),
+                            selected = shader == preset,
+                            onClick = {
+                                shader = preset
+                                Settings.setRetroShader(context, preset)
+                            },
+                            label = { Text(preset.label) }
+                        )
+                    }
+                }
+                Text(
+                    "CRT, tarama çizgileri ve piksel efekti; performans için kapalı bırakabilirsin.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )

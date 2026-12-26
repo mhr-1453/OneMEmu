@@ -32,8 +32,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.onememu.app.core.OnememuNative
 import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.Platform
+import com.onememu.app.data.RetroArchShader
 import com.onememu.app.data.Settings
 import com.onememu.app.ui.SettingsActivity
+import com.onememu.app.view.RetroShaderRenderer
 import com.onememu.app.view.TouchControllerView
 import java.io.File
 import java.nio.ByteBuffer
@@ -85,6 +87,11 @@ class EmulatorActivity : AppCompatActivity() {
 
     @Volatile
     private var bilinear = false
+
+    @Volatile
+    private var retroShader = RetroArchShader.NONE
+
+    private val shaderRenderer = RetroShaderRenderer()
 
     @Volatile
     private var fastForward = false
@@ -163,6 +170,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun applySettings() {
         audioEnabled = Settings.audioEnabled(this)
         bilinear = Settings.bilinear(this)
+        retroShader = Settings.retroShader(this)
         if (::controller.isInitialized) {
             controller.hapticsEnabled = Settings.haptics(this)
             controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
@@ -187,7 +195,9 @@ class EmulatorActivity : AppCompatActivity() {
                 }
             }
 
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                goImmersive()
+            }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 renderHandler.removeCallbacksAndMessages(null)
@@ -360,7 +370,13 @@ class EmulatorActivity : AppCompatActivity() {
             val dx = (cw - dw) / 2f
             val dy = (ch - dh) / 2f
             dstRect.set(dx, dy, dx + dw, dy + dh)
-            canvas.drawBitmap(bmp, null, dstRect, if (bilinear) smoothPaint else nearestPaint)
+            shaderRenderer.draw(
+                canvas,
+                bmp,
+                dstRect,
+                retroShader,
+                if (bilinear) smoothPaint else nearestPaint
+            )
         } catch (_: Exception) {
             // never let a bad frame kill the render thread
         } finally {

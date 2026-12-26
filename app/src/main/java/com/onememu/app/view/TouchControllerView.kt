@@ -173,15 +173,20 @@ class TouchControllerView @JvmOverloads constructor(
         val fh = viewHeight.toFloat()
         val u = minOf(fw, fh) / 360f
 
+        val portrait = fh > fw
+        val bottomOffset = if (portrait) 70f * u else 30f * u
+        val sideOffset = if (portrait) 20f * u else 42f * u
+        val dpadMargin = if (portrait) 30f * u else 42f * u
+
         dpadR = 64f * u
         dpadThick = 30f * u
-        dpadCx = dpadR + 42f * u
-        dpadCy = fh - dpadR - 30f * u
+        dpadCx = dpadR + dpadMargin
+        dpadCy = fh - dpadR - bottomOffset
 
         abxyR = 32f * u
-        abxyOff = 58f * u
-        abxyCx = fw - abxyR - abxyOff - 42f * u
-        abxyCy = fh - abxyR - abxyOff - 30f * u
+        abxyOff = if (portrait) 48f * u else 58f * u
+        abxyCx = fw - abxyR - abxyOff - sideOffset
+        abxyCy = fh - abxyR - abxyOff - bottomOffset
 
         val shoulderW = 132f * u
         val shoulderH = 30f * u

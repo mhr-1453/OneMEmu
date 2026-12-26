@@ -38,4 +38,10 @@ object Settings {
 
     fun setGamepadSkin(context: Context, value: GamepadSkin) =
         prefs(context).edit().putString("gamepad_skin", value.id).apply()
+
+    fun retroShader(context: Context): RetroArchShader =
+        RetroArchShader.fromId(prefs(context).getString("retro_shader", RetroArchShader.NONE.id))
+
+    fun setRetroShader(context: Context, value: RetroArchShader) =
+        prefs(context).edit().putString("retro_shader", value.id).apply()
 }
