@@ -87,9 +87,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onememu.app.R
+import com.onememu.app.data.AppTheme
 import com.onememu.app.data.GameEntry
 import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.Platform
+import com.onememu.app.data.Settings
 import com.onememu.app.data.ThumbnailStore
 import com.onememu.app.ui.OneMEmuTheme
 import com.onememu.app.ui.SettingsActivity
@@ -99,14 +101,30 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
+    private var appTheme = AppTheme.ONEMEMU
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appTheme = Settings.appTheme(this)
         setContent {
-            OneMEmuTheme {
+            OneMEmuTheme(appTheme) {
                 MainTabsScreen()
             }
         }
         CrashReportDialog.showStored(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val newTheme = Settings.appTheme(this)
+        if (newTheme != appTheme) {
+            appTheme = newTheme
+            setContent {
+                OneMEmuTheme(appTheme) {
+                    MainTabsScreen()
+                }
+            }
+        }
     }
 }
 

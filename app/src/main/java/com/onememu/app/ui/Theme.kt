@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.onememu.app.data.AppTheme
 
 private val OneMEmuColors = darkColorScheme(
     primary = Color(0xFFBFF736),
@@ -21,7 +22,31 @@ private val OneMEmuColors = darkColorScheme(
     outlineVariant = Color(0xFF3A4552)
 )
 
+private val OneMEmuSwitchColors = darkColorScheme(
+    primary = Color(0xFFE60012),
+    onPrimary = Color.WHITE,
+    primaryContainer = Color(0xFF7A0010),
+    onPrimaryContainer = Color(0xFFFFD9DE),
+    secondary = Color(0xFF00A8E8),
+    onSecondary = Color(0xFF00131C),
+    secondaryContainer = Color(0xFF073B52),
+    onSecondaryContainer = Color(0xFFC8F1FF),
+    background = Color(0xFF101522),
+    onBackground = Color(0xFFF4F7FB),
+    surface = Color(0xFF1B2433),
+    onSurface = Color(0xFFF4F7FB),
+    surfaceVariant = Color(0xFF273449),
+    onSurfaceVariant = Color(0xFFC2C9D8),
+    outlineVariant = Color(0xFF465570)
+)
+
 @Composable
-fun OneMEmuTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = OneMEmuColors, content = content)
+fun OneMEmuTheme(
+    theme: AppTheme = AppTheme.ONEMEMU,
+    content: @Composable () -> Unit
+) {
+    MaterialTheme(
+        colorScheme = if (theme == AppTheme.SWITCH) OneMEmuSwitchColors else OneMEmuColors,
+        content = content
+    )
 }

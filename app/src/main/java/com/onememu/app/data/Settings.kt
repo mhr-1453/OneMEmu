@@ -39,6 +39,12 @@ object Settings {
     fun setGamepadSkin(context: Context, value: GamepadSkin) =
         prefs(context).edit().putString("gamepad_skin", value.id).apply()
 
+    fun appTheme(context: Context): AppTheme =
+        AppTheme.fromId(prefs(context).getString("app_theme", AppTheme.ONEMEMU.id))
+
+    fun setAppTheme(context: Context, value: AppTheme) =
+        prefs(context).edit().putString("app_theme", value.id).apply()
+
     fun retroShader(context: Context): RetroArchShader =
         RetroArchShader.fromId(prefs(context).getString("retro_shader", RetroArchShader.NONE.id))
 
