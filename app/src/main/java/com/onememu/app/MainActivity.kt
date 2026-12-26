@@ -102,6 +102,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Systems("Sistemler", Icons.Filled.Gamepad)
 }
 
+private const val GAME_PAGE_SIZE = 20
+
 @Composable
 private fun MainTabsScreen() {
     val context = LocalContext.current
@@ -271,6 +273,8 @@ private fun HomeTab(
             .sortedByDescending { it.lastPlayed }
             .take(6)
     }
+    var visibleCount by remember(games) { mutableStateOf(GAME_PAGE_SIZE) }
+    val visibleGames = games.take(visibleCount)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 144.dp),
         modifier = Modifier.fillMaxSize(),
@@ -296,13 +300,20 @@ private fun HomeTab(
                 }
             }
         }
-        items(games, key = { it.path }) { game ->
+        items(visibleGames, key = { it.path }) { game ->
             GameCard(
                 game = game,
                 onClick = { onPlay(game) },
                 onLongClick = { onLongPress(game) },
                 onToggleFavorite = { onToggleFavorite(game) }
             )
+        }
+        if (visibleGames.size < games.size) {
+            item(key = "home-load-more", span = { GridItemSpan(maxLineSpan) }) {
+                LoadMoreButton(games.size - visibleGames.size) {
+                    visibleCount = minOf(visibleCount + GAME_PAGE_SIZE, games.size)
+                }
+            }
         }
     }
 }
@@ -481,6 +492,8 @@ private fun GameGrid(
     onToggleFavorite: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit
 ) {
+    var visibleCount by remember(games) { mutableStateOf(GAME_PAGE_SIZE) }
+    val visibleGames = games.take(visibleCount)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 144.dp),
         modifier = Modifier.fillMaxSize(),
@@ -488,13 +501,34 @@ private fun GameGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(games, key = { it.path }) { game ->
+        items(visibleGames, key = { it.path }) { game ->
             GameCard(
                 game = game,
                 onClick = { onPlay(game) },
                 onLongClick = { onLongPress(game) },
                 onToggleFavorite = { onToggleFavorite(game) }
             )
+        }
+        if (visibleGames.size < games.size) {
+            item(key = "grid-load-more", span = { GridItemSpan(maxLineSpan) }) {
+                LoadMoreButton(games.size - visibleGames.size) {
+                    visibleCount = minOf(visibleCount + GAME_PAGE_SIZE, games.size)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadMoreButton(remaining: Int, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        TextButton(onClick = onClick) {
+            Text("Daha fazla göster ($remaining oyun)")
         }
     }
 }
