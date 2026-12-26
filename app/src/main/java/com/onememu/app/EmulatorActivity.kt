@@ -1,6 +1,7 @@
 package com.onememu.app
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
@@ -20,15 +21,19 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.onememu.app.core.OnememuNative
+import com.onememu.app.data.Settings
+import com.onememu.app.ui.SettingsActivity
 import com.onememu.app.view.TouchControllerView
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Renders core video onto a SurfaceView (letterboxed, RGBA8888 bitmaps)
@@ -51,10 +56,27 @@ class EmulatorActivity : AppCompatActivity() {
 
     private val bitmapLock = Any()
     private var bitmap: Bitmap? = null
-    private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    // Nearest-neighbour by default: much cheaper than filtering on big
+    // upscales and gives the crisp pixel-art look.
+    private val nearestPaint = Paint()
+    private val smoothPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    // Only one frame may be queued for drawing: the renderer draws the latest
+    // frame instead of falling behind the emulation.
+    private val drawPending = AtomicBoolean(false)
+    private val dstRect = RectF()
 
     @Volatile
     private var aspectHint = 0.0
+
+    @Volatile
+    private var audioEnabled = true
+
+    @Volatile
+    private var bilinear = false
+
+    @Volatile
+    private var fastForward = false
 
     private val audioLock = Any()
     private var audioTrack: AudioTrack? = null
@@ -66,14 +88,24 @@ class EmulatorActivity : AppCompatActivity() {
     private val callbacks = object : OnememuNative.Callbacks {
 
         override fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int) {
-            renderHandler.post { drawFrame(frame, width, height) }
+            if (!drawPending.compareAndSet(false, true)) return
+            renderHandler.post {
+                try {
+                    drawFrame(frame, width, height)
+                } finally {
+                    drawPending.set(false)
+                }
+            }
         }
 
         override fun onAudio(samples: ByteBuffer, frames: Int) {
+            if (!audioEnabled) return
             val track = audioTrack ?: return
             try {
                 samples.rewind()
-                track.write(samples, frames * 4, AudioTrack.WRITE_BLOCKING)
+                // Non-blocking: never stall the emulation thread when the
+                // audio buffer is full; excess samples are dropped instead.
+                track.write(samples, frames * 4, AudioTrack.WRITE_NON_BLOCKING)
             } catch (_: Exception) {
             }
         }
@@ -87,10 +119,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         override fun onCoreError(message: String) {
-            mainHandler.post {
-                Toast.makeText(this@EmulatorActivity, message, Toast.LENGTH_LONG).show()
-                finish()
-            }
+            showFatalError(message)
         }
     }
 
@@ -101,8 +130,17 @@ class EmulatorActivity : AppCompatActivity() {
             finish()
             return
         }
+        applySettings()
         buildUi()
         goImmersive()
+    }
+
+    private fun applySettings() {
+        audioEnabled = Settings.audioEnabled(this)
+        bilinear = Settings.bilinear(this)
+        if (::controller.isInitialized) {
+            controller.hapticsEnabled = Settings.haptics(this)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -128,6 +166,7 @@ class EmulatorActivity : AppCompatActivity() {
         })
 
         controller = TouchControllerView(this)
+        controller.hapticsEnabled = Settings.haptics(this)
         controller.onMaskChange = { mask ->
             if (running) OnememuNative.nativeSetJoypad(0, mask)
         }
@@ -136,7 +175,7 @@ class EmulatorActivity : AppCompatActivity() {
             setImageResource(android.R.drawable.ic_menu_more)
             background = null
             setColorFilter(Color.WHITE)
-            contentDescription = "Menu"
+            contentDescription = "Menü"
             val size = (26 * density).toInt()
             layoutParams = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END)
                 .apply { setMargins((12 * density).toInt(), (12 * density).toInt(), 0, 0) }
@@ -162,16 +201,25 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun startEmulation() {
+        try {
+            startEmulationUnsafe()
+        } catch (t: Throwable) {
+            showFatalError("Emülatör başlatılamadı: ${t.message ?: t.javaClass.simpleName}")
+        }
+    }
+
+    private fun startEmulationUnsafe() {
         val corePath = coreFor(romPath)
         if (corePath == null) {
-            toast("Unsupported file type")
-            finish()
+            showFatalError(
+                "Desteklenmeyen dosya türü: .${romPath.substringAfterLast('.', "?")}\n" +
+                    "Desteklenenler: .nes .fds .unf .unif .sfc .smc .gb .gbc .gba"
+            )
             return
         }
         val rom = File(romPath)
-        if (!rom.exists()) {
-            toast("ROM file not found")
-            finish()
+        if (!rom.exists() || rom.length() == 0L) {
+            showFatalError("ROM dosyası bulunamadı: ${rom.name}")
             return
         }
         val systemDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }
@@ -179,9 +227,8 @@ class EmulatorActivity : AppCompatActivity() {
 
         val data = try {
             rom.readBytes()
-        } catch (_: Exception) {
-            toast("Could not read ROM")
-            finish()
+        } catch (e: Exception) {
+            showFatalError("ROM okunamadı: ${e.message ?: "bilinmeyen hata"}")
             return
         }
 
@@ -189,8 +236,10 @@ class EmulatorActivity : AppCompatActivity() {
                 corePath, romPath, data, systemDir.absolutePath, saveDir.absolutePath
             )
         ) {
-            toast("Could not load core: " + File(corePath).name)
-            finish()
+            showFatalError(
+                "Çekirdek yüklenemedi: ${File(corePath).name}\n" +
+                    (OnememuNative.nativeLastError() ?: "Bilinmeyen hata")
+            )
             return
         }
 
@@ -202,9 +251,15 @@ class EmulatorActivity : AppCompatActivity() {
             }
         }
 
+        OnememuNative.nativeSetFrameSkip(Settings.frameSkip(this))
+        OnememuNative.nativeSetFastForward(false)
+        fastForward = false
+
         if (!OnememuNative.nativeStartGame(callbacks)) {
-            toast("Could not start emulation")
-            finish()
+            showFatalError(
+                "Emülasyon başlatılamadı\n" +
+                    (OnememuNative.nativeLastError() ?: "Bilinmeyen hata")
+            )
             return
         }
         running = true
@@ -254,7 +309,10 @@ class EmulatorActivity : AppCompatActivity() {
             if (canvasAspect > srcAspect) dw = ch * srcAspect else dh = cw / srcAspect
             val dx = (cw - dw) / 2f
             val dy = (ch - dh) / 2f
-            canvas.drawBitmap(bmp, null, RectF(dx, dy, dx + dw, dy + dh), framePaint)
+            dstRect.set(dx, dy, dx + dw, dy + dh)
+            canvas.drawBitmap(bmp, null, dstRect, if (bilinear) smoothPaint else nearestPaint)
+        } catch (_: Exception) {
+            // never let a bad frame kill the render thread
         } finally {
             try {
                 surfaceView.holder.unlockCanvasAndPost(canvas)
@@ -264,6 +322,8 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun setupAudioTrack(rate: Int) {
+        audioRate = rate
+        if (!audioEnabled) return
         try {
             audioTrack?.pause()
             audioTrack?.release()
@@ -272,7 +332,8 @@ class EmulatorActivity : AppCompatActivity() {
         val minBuf = AudioTrack.getMinBufferSize(
             rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(1024)
-        audioRate = rate
+        // At least ~100 ms of buffer so pacing jitter never overruns it.
+        val frames = maxOf(minBuf, rate / 10)
         audioTrack = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -290,7 +351,7 @@ class EmulatorActivity : AppCompatActivity() {
                     .build()
             )
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(minBuf * 4)
+            .setBufferSizeInBytes(frames * 4)
             .build()
         try {
             audioTrack?.play()
@@ -300,25 +361,41 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        menu.menu.add(0, 1, 0, "Save state")
-        menu.menu.add(0, 2, 0, "Load state")
-        menu.menu.add(0, 3, 0, "Reset")
-        menu.menu.add(0, 4, 0, "Exit")
+
+        val ffItem = menu.menu.add(0, 10, 0, "Hızlı ileri")
+        ffItem.isCheckable = true
+        ffItem.isChecked = fastForward
+        menu.menu.add(0, 11, 1, "Durumu kaydet")
+        menu.menu.add(0, 12, 2, "Durumu yükle")
+        menu.menu.add(0, 13, 3, "Sıfırla")
+        menu.menu.add(0, 14, 4, "Ayarlar")
+        menu.menu.add(0, 15, 5, "Çıkış")
+
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> {
+                10 -> {
+                    fastForward = !fastForward
+                    OnememuNative.nativeSetFastForward(fastForward)
+                    toast(if (fastForward) "Hızlı ileri açık" else "Hızlı ileri kapalı")
+                    true
+                }
+                11 -> {
                     saveState()
                     true
                 }
-                2 -> {
+                12 -> {
                     loadState()
                     true
                 }
-                3 -> {
+                13 -> {
                     OnememuNative.nativeReset()
                     true
                 }
-                4 -> {
+                14 -> {
+                    startActivity(Intent(this, SettingsActivity::class.java))
+                    true
+                }
+                15 -> {
                     finish()
                     true
                 }
@@ -336,27 +413,27 @@ class EmulatorActivity : AppCompatActivity() {
     private fun saveState() {
         val bytes = OnememuNative.nativeSerializeState()
         if (bytes == null) {
-            toast("Could not save state")
+            toast("Durum kaydedilemedi")
             return
         }
         try {
             stateFile().writeBytes(bytes)
-            toast("State saved")
+            toast("Durum kaydedildi")
         } catch (_: Exception) {
-            toast("Could not save state")
+            toast("Durum kaydedilemedi")
         }
     }
 
     private fun loadState() {
         val file = stateFile()
         if (!file.exists()) {
-            toast("No saved state")
+            toast("Kaydedilmiş durum yok")
             return
         }
         if (OnememuNative.nativeUnserializeState(file.readBytes())) {
-            toast("State loaded")
+            toast("Durum yüklendi")
         } else {
-            toast("Could not load state")
+            toast("Durum yüklenemedi")
         }
     }
 
@@ -366,6 +443,18 @@ class EmulatorActivity : AppCompatActivity() {
             val dir = File(getExternalFilesDir(null), "saves")
             File(dir, File(romPath).nameWithoutExtension + ".srm").writeBytes(bytes)
         } catch (_: Exception) {
+        }
+    }
+
+    private fun showFatalError(message: String) {
+        mainHandler.post {
+            if (isFinishing) return@post
+            AlertDialog.Builder(this)
+                .setTitle("Hata")
+                .setMessage(message)
+                .setCancelable(false)
+                .setPositiveButton("Tamam") { _, _ -> finish() }
+                .show()
         }
     }
 
@@ -386,20 +475,28 @@ class EmulatorActivity : AppCompatActivity() {
         if (running) {
             OnememuNative.nativeSetPaused(true)
             saveSram()
-            try {
-                audioTrack?.pause()
-            } catch (_: Exception) {
+            synchronized(audioLock) {
+                try {
+                    audioTrack?.pause()
+                } catch (_: Exception) {
+                }
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        applySettings()
         if (running) {
             OnememuNative.nativeSetPaused(false)
-            try {
-                audioTrack?.play()
-            } catch (_: Exception) {
+            synchronized(audioLock) {
+                if (audioEnabled) {
+                    if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
+                    try {
+                        audioTrack?.play()
+                    } catch (_: Exception) {
+                    }
+                }
             }
             goImmersive()
         }
