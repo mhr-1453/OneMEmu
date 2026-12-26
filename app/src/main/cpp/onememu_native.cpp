@@ -22,6 +22,7 @@
 #include <jni.h>
 #include <dlfcn.h>
 #include <android/log.h>
+#include <execinfo.h>
 #include <signal.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -187,6 +188,12 @@ void crash_handler(int sig, siginfo_t *info, void *) {
         int fd = open(g_crash_report_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (fd >= 0) {
             write(fd, report, size);
+            void *frames[32];
+            int frame_count = backtrace(frames, 32);
+            if (frame_count > 0) {
+                write(fd, "backtrace:\n", sizeof("backtrace:\n") - 1);
+                backtrace_symbols_fd(frames, frame_count, fd);
+            }
             close(fd);
         }
     }
