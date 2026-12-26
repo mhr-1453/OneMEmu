@@ -7,6 +7,8 @@
 //   nativeSetJoypad(port, mask)
 //   nativeSerializeState() / nativeUnserializeState(bytes)
 //   nativeSaveSram() / nativeLoadSram(bytes)
+//   nativeSetFastForward(enabled) / nativeSetFrameSkip(skip)
+//   nativeLastError()             -> human readable failure reason (or null)
 //
 // The Kotlin callback object must expose:
 //   onVideoFrame(ByteBuffer, int, int)   -> (Ljava/nio/ByteBuffer;II)V
@@ -14,7 +16,7 @@
 //   onAvInfo(double, double, double, int, int) -> (DDII)V
 //   onCoreError(String)                  -> (Ljava/lang/String;)V
 //
-// Cores are built in CI (scripts/build_cores.sh) and are loaded with
+// Cores are downloaded in CI (scripts/fetch-cores.sh) and are loaded with
 // dlopen() from the APK's nativeLibraryDir at runtime.
 
 #include <jni.h>
@@ -30,6 +32,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "libretro.h"
@@ -100,25 +103,33 @@ std::string g_system_dir;
 std::string g_save_dir;
 std::string g_rom_path;
 std::vector<uint8_t> g_rom_data;
+std::string g_last_error;
 
 std::mutex g_state_mutex;
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_paused{false};
+std::atomic<bool> g_fast_forward{false};
+std::atomic<int> g_frame_skip{0};
 std::atomic<bool> g_shutdown_requested{false};
 std::thread g_thread;
 std::atomic<uint32_t> g_joypad[kMaxPorts] = {};
 
-// Video output (direct ByteBuffer handed to Kotlin)
-uint8_t *g_frame_ptr = nullptr;
-size_t g_frame_cap = 0;
-jobject g_frame_buf = nullptr;
+// Video output (two direct ByteBuffers, double buffered: the core draws into
+// the draw slot while Kotlin reads the present slot; the slots are swapped
+// after every presented frame so Kotlin never reads while the core writes).
+uint8_t *g_draw_ptr = nullptr;
+uint8_t *g_present_ptr = nullptr;
+size_t g_draw_cap = 0;
+size_t g_present_cap = 0;
+jobject g_draw_buf = nullptr;
+jobject g_present_buf = nullptr;
 unsigned g_frame_w = 0;
 unsigned g_frame_h = 0;
 bool g_frame_ready = false;
-// Every buffer ever handed to Kotlin stays valid until the core is unloaded:
+uint32_t g_present_counter = 0;
+// Every retired allocation stays alive until the core is unloaded:
 // DirectByteBuffers created with NewDirectByteBuffer do not own their memory,
-// so the previous allocation is kept alive while Kotlin may still hold a
-// reference to it (the render thread copies from it one frame behind).
+// so old allocations are kept while Kotlin may still hold a reference.
 std::vector<uint8_t *> g_frame_allocs;
 
 // Audio output
@@ -135,6 +146,16 @@ jmethodID g_mid_video = nullptr;
 jmethodID g_mid_audio = nullptr;
 jmethodID g_mid_avinfo = nullptr;
 jmethodID g_mid_error = nullptr;
+
+void set_error(const char *fmt, ...) {
+    char buffer[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buffer, sizeof(buffer), fmt, ap);
+    va_end(ap);
+    g_last_error = buffer;
+    ALOGE("%s", buffer);
+}
 
 std::string jstring_to_std(JNIEnv *env, jstring value) {
     if (!value) return std::string();
@@ -184,9 +205,14 @@ void core_log(enum retro_log_level level, const char *fmt, ...) {
 
 bool environment_cb(unsigned cmd, void *data) {
     switch (cmd) {
+        case RETRO_ENVIRONMENT_GET_OVERSCAN:
+            *static_cast<bool *>(data) = false;
+            return true;
         case RETRO_ENVIRONMENT_GET_CAN_DUPE:
             *static_cast<bool *>(data) = true;
             return true;
+        case RETRO_ENVIRONMENT_SET_MESSAGE:
+            return true;  // messages ignored, never crash on them
         case RETRO_ENVIRONMENT_SHUTDOWN:
             g_shutdown_requested.store(true);
             return true;
@@ -194,9 +220,6 @@ bool environment_cb(unsigned cmd, void *data) {
             return true;
         case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
             *static_cast<const char **>(data) = g_system_dir.c_str();
-            return true;
-        case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
-            *static_cast<const char **>(data) = g_save_dir.c_str();
             return true;
         case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
             g_pixel_format = *static_cast<const enum retro_pixel_format *>(data);
@@ -215,8 +238,17 @@ bool environment_cb(unsigned cmd, void *data) {
             return true;
         case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
             return true;
+        case RETRO_ENVIRONMENT_GET_LIBRETRO_PATH:
+            return false;
+        case RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES:
+            return false;  // cores then query plain joypad state
         case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
             static_cast<struct retro_log_callback *>(data)->log = core_log;
+            return true;
+        case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY:
+            return false;  // cores fall back to the system directory
+        case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+            *static_cast<const char **>(data) = g_save_dir.c_str();
             return true;
         case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
             g_av_info = *static_cast<const struct retro_system_av_info *>(data);
@@ -227,54 +259,55 @@ bool environment_cb(unsigned cmd, void *data) {
                 g_av_info.geometry.max_height ? g_av_info.geometry.max_height
                                               : g_av_info.geometry.base_height);
             return true;
+        case RETRO_ENVIRONMENT_SET_PROC_ADDRESS_CALLBACK:
+            return false;
         case RETRO_ENVIRONMENT_SET_GEOMETRY:
             g_av_info.geometry = *static_cast<const struct retro_game_geometry *>(data);
             notify_av_info(jni_env());
             return true;
         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
             return false;
+        case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
+            *static_cast<bool *>(data) = true;
+            return true;
         default:
             return false;
+    }
+}
+
+void ensure_slot(uint8_t **ptr, jobject *buf, size_t *cap, size_t needed, JNIEnv *env) {
+    if (*ptr && *cap >= needed) return;
+    uint8_t *next = static_cast<uint8_t *>(malloc(needed));
+    if (!next) return;  // keep the old slot; convert_frame guards the capacity
+    if (*ptr) g_frame_allocs.push_back(*ptr);
+    *ptr = next;
+    *cap = needed;
+    if (!env) return;
+    if (*buf) {
+        env->DeleteGlobalRef(*buf);
+        *buf = nullptr;
+    }
+    jobject local = env->NewDirectByteBuffer(*ptr, static_cast<jlong>(needed));
+    if (local) {
+        *buf = env->NewGlobalRef(local);
+        env->DeleteLocalRef(local);
     }
 }
 
 void ensure_frame_buffer(unsigned width, unsigned height) {
     if (width == 0 || height == 0) return;
     const size_t needed = static_cast<size_t>(width) * height * 4 + 64;
-    if (g_frame_ptr && needed <= g_frame_cap) return;
-
-    // Allocate a fresh buffer and keep the previous one alive instead of
-    // realloc()ing in place: Kotlin may still hold a DirectByteBuffer
-    // referencing the old allocation for one more frame.
-    uint8_t *next = static_cast<uint8_t *>(malloc(needed));
-    if (!next) return;
-    if (g_frame_ptr && g_frame_cap > 0) {
-        std::memcpy(next, g_frame_ptr, g_frame_cap);
-        g_frame_allocs.push_back(g_frame_ptr);
-    }
-    g_frame_ptr = next;
-    g_frame_cap = needed;
-
     JNIEnv *env = jni_env();
-    if (!env) return;
-    if (g_frame_buf) {
-        env->DeleteGlobalRef(g_frame_buf);
-        g_frame_buf = nullptr;
-    }
-    jobject local = env->NewDirectByteBuffer(g_frame_ptr, static_cast<jlong>(needed));
-    if (local) {
-        g_frame_buf = env->NewGlobalRef(local);
-        env->DeleteLocalRef(local);
-    }
+    ensure_slot(&g_draw_ptr, &g_draw_buf, &g_draw_cap, needed, env);
+    ensure_slot(&g_present_ptr, &g_present_buf, &g_present_cap, needed, env);
 }
 
-void convert_frame(const void *data, unsigned width, unsigned height, size_t pitch) {
-    if (!g_frame_ptr) return;
+void convert_frame(uint8_t *dst, const void *data, unsigned width, unsigned height, size_t pitch) {
+    if (!dst) return;
     const size_t min_cap = static_cast<size_t>(width) * height * 4;
-    if (g_frame_cap < min_cap) return;
+    if (g_draw_cap < min_cap) return;
 
     const uint8_t *src = static_cast<const uint8_t *>(data);
-    uint8_t *dst = g_frame_ptr;
 
     switch (g_pixel_format) {
         case RETRO_PIXEL_FORMAT_XRGB8888: {
@@ -332,7 +365,7 @@ void convert_frame(const void *data, unsigned width, unsigned height, size_t pit
 void video_refresh_cb(const void *data, unsigned width, unsigned height, size_t pitch) {
     if (!data || width == 0 || height == 0) return;  // dupe frame
     ensure_frame_buffer(width, height);
-    convert_frame(data, width, height, pitch);
+    convert_frame(g_draw_ptr, data, width, height, pitch);
     g_frame_w = width;
     g_frame_h = height;
     g_frame_ready = true;
@@ -377,8 +410,11 @@ void input_poll_cb() {}
 int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port >= kMaxPorts) return 0;
     if (device != RETRO_DEVICE_JOYPAD || index != 0) return 0;
-    return static_cast<int16_t>(
-        (g_joypad[port].load(std::memory_order_relaxed) >> id) & 1u);
+    const uint32_t mask = g_joypad[port].load(std::memory_order_relaxed);
+    if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
+        return static_cast<int16_t>(mask & 0xFFFF);
+    }
+    return static_cast<int16_t>((mask >> id) & 1u);
 }
 
 // ---------------------------------------------------------------------------
@@ -450,18 +486,23 @@ void unload_core_locked(JNIEnv *env) {
     fn_get_memory_size = nullptr;
 
     if (env) {
-        if (g_frame_buf) env->DeleteGlobalRef(g_frame_buf);
+        if (g_draw_buf) env->DeleteGlobalRef(g_draw_buf);
+        if (g_present_buf) env->DeleteGlobalRef(g_present_buf);
         if (g_audio_buf) env->DeleteGlobalRef(g_audio_buf);
         if (g_bridge_obj) env->DeleteGlobalRef(g_bridge_obj);
     }
-    g_frame_buf = nullptr;
+    g_draw_buf = nullptr;
+    g_present_buf = nullptr;
     for (uint8_t *alloc : g_frame_allocs) {
         free(alloc);
     }
     g_frame_allocs.clear();
-    free(g_frame_ptr);
-    g_frame_ptr = nullptr;
-    g_frame_cap = 0;
+    free(g_draw_ptr);
+    g_draw_ptr = nullptr;
+    g_draw_cap = 0;
+    free(g_present_ptr);
+    g_present_ptr = nullptr;
+    g_present_cap = 0;
     g_audio_buf = nullptr;
     free(g_audio_ptr);
     g_audio_ptr = nullptr;
@@ -474,11 +515,15 @@ void unload_core_locked(JNIEnv *env) {
 
     g_sample_count = 0;
     g_frame_ready = false;
+    g_present_counter = 0;
     g_frame_w = 0;
     g_frame_h = 0;
     g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
     g_shutdown_requested.store(false);
+    g_fast_forward.store(false);
+    g_frame_skip.store(0);
     g_audio_ok = true;
+    g_last_error.clear();
     g_rom_data.clear();
     for (int i = 0; i < kMaxPorts; ++i) g_joypad[i].store(0);
 }
@@ -510,12 +555,25 @@ void run_loop() {
             break;
         }
 
-        if (g_frame_ready && g_bridge_obj && g_mid_video && g_frame_buf) {
+        if (g_frame_ready && g_bridge_obj && g_mid_video && g_draw_buf &&
+            g_present_buf && g_draw_ptr && g_present_ptr) {
             g_frame_ready = false;
-            env->CallVoidMethod(g_bridge_obj, g_mid_video, g_frame_buf,
-                                static_cast<jint>(g_frame_w),
-                                static_cast<jint>(g_frame_h));
-            clear_exception(env);
+            ++g_present_counter;
+            const int skip = g_frame_skip.load(std::memory_order_relaxed);
+            const bool present =
+                skip <= 0 ||
+                (g_present_counter % static_cast<uint32_t>(skip + 1)) == 0;
+            if (present) {
+                // Swap slots: Kotlin now reads the freshly drawn frame while
+                // the core draws the next one into the other buffer.
+                std::swap(g_draw_ptr, g_present_ptr);
+                std::swap(g_draw_buf, g_present_buf);
+                std::swap(g_draw_cap, g_present_cap);
+                env->CallVoidMethod(g_bridge_obj, g_mid_video, g_present_buf,
+                                    static_cast<jint>(g_frame_w),
+                                    static_cast<jint>(g_frame_h));
+                clear_exception(env);
+            }
         }
 
         if (g_sample_count > 0) {
@@ -523,12 +581,17 @@ void run_loop() {
             g_sample_count = 0;
         }
 
-        next_frame += frame_duration;
-        auto now = std::chrono::steady_clock::now();
-        if (next_frame + std::chrono::milliseconds(60) < now) {
-            next_frame = now + frame_duration;
+        if (g_fast_forward.load(std::memory_order_relaxed)) {
+            // Run as fast as the core allows; no frame pacing.
+            std::this_thread::yield();
         } else {
-            std::this_thread::sleep_until(next_frame);
+            next_frame += frame_duration;
+            auto now = std::chrono::steady_clock::now();
+            if (next_frame + std::chrono::milliseconds(60) < now) {
+                next_frame = now + frame_duration;
+            } else {
+                std::this_thread::sleep_until(next_frame);
+            }
         }
     }
 
@@ -560,13 +623,13 @@ Java_com_onememu_app_core_OnememuNative_nativeLoadGame(
     g_rom_path = jstring_to_std(env, rom_path);
 
     if (core.empty() || g_rom_path.empty()) {
-        ALOGE("core path or rom path missing");
+        set_error("Core path or ROM path missing");
         return JNI_FALSE;
     }
 
     g_handle = dlopen(core.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!g_handle) {
-        ALOGE("dlopen(%s) failed: %s", core.c_str(), dlerror());
+        set_error("Core load failed (dlopen): %s", dlerror());
         return JNI_FALSE;
     }
 
@@ -574,7 +637,7 @@ Java_com_onememu_app_core_OnememuNative_nativeLoadGame(
     do {                                                             \
         *(void **)(&field) = dlsym(g_handle, name);                  \
         if (!field) {                                                \
-            ALOGE("missing libretro symbol: %s", name);              \
+            set_error("Core is missing libretro symbol: %s", name);  \
             unload_core_locked(env);                                 \
             return JNI_FALSE;                                        \
         }                                                            \
@@ -616,7 +679,7 @@ Java_com_onememu_app_core_OnememuNative_nativeLoadGame(
 
     const unsigned api_version = fn_api_version();
     if (api_version != RETRO_API_VERSION) {
-        ALOGE("unsupported libretro API version: %u", api_version);
+        set_error("Core API version %u not supported", api_version);
         unload_core_locked(env);
         return JNI_FALSE;
     }
@@ -644,7 +707,8 @@ Java_com_onememu_app_core_OnememuNative_nativeLoadGame(
     }
 
     if (!fn_load_game(&game)) {
-        ALOGE("retro_load_game failed for %s", g_rom_path.c_str());
+        set_error("Could not load ROM with core %s",
+                  info.library_name ? info.library_name : core.c_str());
         unload_core_locked(env);
         return JNI_FALSE;
     }
@@ -662,9 +726,9 @@ Java_com_onememu_app_core_OnememuNative_nativeLoadGame(
                                       : g_av_info.geometry.base_height);
     ensure_audio_buffer(env);
     fn_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
-    notify_av_info(env);
 
     g_loaded = true;
+    g_last_error.clear();
     return JNI_TRUE;
 }
 
@@ -673,7 +737,10 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
                                                         jobject /*thiz*/,
                                                         jobject callbacks) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    if (!g_loaded) return JNI_FALSE;
+    if (!g_loaded) {
+        set_error("No game loaded before start");
+        return JNI_FALSE;
+    }
     if (g_running.load()) return JNI_TRUE;
 
     if (g_bridge_obj) {
@@ -681,7 +748,10 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
         g_bridge_obj = nullptr;
     }
     g_bridge_obj = env->NewGlobalRef(callbacks);
-    if (!g_bridge_obj) return JNI_FALSE;
+    if (!g_bridge_obj) {
+        set_error("Could not register emulator callbacks");
+        return JNI_FALSE;
+    }
 
     jclass cls = env->GetObjectClass(callbacks);
     g_mid_video = env->GetMethodID(cls, "onVideoFrame", "(Ljava/nio/ByteBuffer;II)V");
@@ -691,8 +761,14 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
     env->DeleteLocalRef(cls);
     if (!g_mid_video || !g_mid_audio || !g_mid_avinfo || !g_mid_error) {
         ALOGE("failed to resolve callback methods");
+        set_error("Could not resolve emulator callback methods");
         return JNI_FALSE;
     }
+
+    // Deliver the AV info now that the bridge is registered: without this the
+    // Kotlin side never learns the sample rate and the audio track is never
+    // created (the core announced it before callbacks existed).
+    notify_av_info(env);
 
     g_shutdown_requested.store(false);
     g_running.store(true);
@@ -700,7 +776,7 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
         g_thread = std::thread(run_loop);
     } catch (...) {
         g_running.store(false);
-        ALOGE("failed to spawn emulation thread");
+        set_error("Could not start emulation thread");
         return JNI_FALSE;
     }
     return JNI_TRUE;
@@ -723,6 +799,20 @@ Java_com_onememu_app_core_OnememuNative_nativeSetPaused(JNIEnv * /*env*/,
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_onememu_app_core_OnememuNative_nativeSetFastForward(JNIEnv * /*env*/,
+                                                             jobject /*thiz*/,
+                                                             jboolean enabled) {
+    g_fast_forward.store(enabled == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_onememu_app_core_OnememuNative_nativeSetFrameSkip(JNIEnv * /*env*/,
+                                                           jobject /*thiz*/,
+                                                           jint skip) {
+    g_frame_skip.store(skip < 0 ? 0 : skip);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_onememu_app_core_OnememuNative_nativeReset(JNIEnv * /*env*/,
                                                     jobject /*thiz*/) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
@@ -735,6 +825,13 @@ Java_com_onememu_app_core_OnememuNative_nativeSetJoypad(JNIEnv * /*env*/,
                                                         jint port, jint mask) {
     if (port < 0 || port >= kMaxPorts) return;
     g_joypad[port].store(static_cast<uint32_t>(mask), std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_onememu_app_core_OnememuNative_nativeLastError(JNIEnv *env,
+                                                        jobject /*thiz*/) {
+    if (g_last_error.empty()) return nullptr;
+    return env->NewStringUTF(g_last_error.c_str());
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
