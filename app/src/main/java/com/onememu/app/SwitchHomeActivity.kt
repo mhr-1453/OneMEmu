@@ -90,6 +90,7 @@ class SwitchHomeActivity : ComponentActivity() {
         setContentView(home)
         CrashReportDialog.showStored(this)
         hideStatusBar()
+        applySwitchBarColors()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         runCatching { connectivity.registerDefaultNetworkCallback(wifiCallback) }
         runCatching { setWifi() }
@@ -103,6 +104,7 @@ class SwitchHomeActivity : ComponentActivity() {
             openMain()
             return
         }
+        applySwitchBarColors()
         if (::home.isInitialized) home.resume()
     }
 
@@ -128,6 +130,12 @@ class SwitchHomeActivity : ComponentActivity() {
     private fun openMain() {
         startActivity(Intent(this, MainActivity::class.java))
         finish()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applySwitchBarColors() {
+        window.statusBarColor = Palette.DARK.bg
+        window.navigationBarColor = Palette.DARK.bg
     }
 
     @Suppress("DEPRECATION")
