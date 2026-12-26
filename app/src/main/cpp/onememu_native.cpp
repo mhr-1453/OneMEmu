@@ -11,7 +11,7 @@
 //   nativeLastError()             -> human readable failure reason (or null)
 //
 // The Kotlin callback object must expose:
-//   onVideoFrame(ByteBuffer, int, int)   -> (Ljava/nio/ByteBuffer;II)V
+//   onVideoFrame(ByteBuffer, int, int, long) -> (Ljava/nio/ByteBuffer;IIJ)V
 //   onAudio(ByteBuffer, int)             -> (Ljava/nio/ByteBuffer;I)V
 //   onAvInfo(double, double, double, int, int) -> (DDDII)V
 //   onCoreError(String)                  -> (Ljava/lang/String;)V
@@ -138,6 +138,16 @@ unsigned g_frame_w = 0;
 unsigned g_frame_h = 0;
 bool g_frame_ready = false;
 uint32_t g_present_counter = 0;
+std::mutex g_present_mutex;
+bool g_present_busy = false;
+uint64_t g_present_frame_id = 0;
+
+void invalidate_present_state() {
+    std::lock_guard<std::mutex> lock(g_present_mutex);
+    g_present_busy = false;
+    ++g_present_frame_id;
+}
+
 // Every retired allocation stays alive until the core is unloaded:
 // DirectByteBuffers created with NewDirectByteBuffer do not own their memory,
 // so old allocations are kept while Kotlin may still hold a reference.
@@ -523,6 +533,7 @@ void resume_core() {
 void unload_core_locked(JNIEnv *env) {
     g_running.store(false);
     if (g_thread.joinable()) g_thread.join();
+    invalidate_present_state();
     if (g_loaded) {
         if (fn_unload_game) fn_unload_game();
         if (fn_deinit) fn_deinit();
@@ -641,15 +652,34 @@ void run_loop() {
                 skip <= 0 ||
                 (g_present_counter % static_cast<uint32_t>(skip + 1)) == 0;
             if (present) {
-                // Swap slots: Kotlin now reads the freshly drawn frame while
-                // the core draws the next one into the other buffer.
-                std::swap(g_draw_ptr, g_present_ptr);
-                std::swap(g_draw_buf, g_present_buf);
-                std::swap(g_draw_cap, g_present_cap);
-                env->CallVoidMethod(g_bridge_obj, g_mid_video, g_present_buf,
-                                    static_cast<jint>(g_frame_w),
-                                    static_cast<jint>(g_frame_h));
-                clear_exception(env);
+                bool present_now = false;
+                uint64_t frame_id = 0;
+                {
+                    std::lock_guard<std::mutex> lock(g_present_mutex);
+                    if (!g_present_busy) {
+                        std::swap(g_draw_ptr, g_present_ptr);
+                        std::swap(g_draw_buf, g_present_buf);
+                        std::swap(g_draw_cap, g_present_cap);
+                        frame_id = ++g_present_frame_id;
+                        g_present_busy = true;
+                        present_now = true;
+                    }
+                }
+                if (present_now) {
+                    env->CallVoidMethod(g_bridge_obj, g_mid_video, g_present_buf,
+                                        static_cast<jint>(g_frame_w),
+                                        static_cast<jint>(g_frame_h),
+                                        static_cast<jlong>(frame_id));
+                    if (env->ExceptionCheck()) {
+                        {
+                            std::lock_guard<std::mutex> lock(g_present_mutex);
+                            if (g_present_frame_id == frame_id) {
+                                g_present_busy = false;
+                            }
+                        }
+                        clear_exception(env);
+                    }
+                }
             }
         }
 
@@ -821,6 +851,7 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
     }
     if (g_running.load()) return JNI_TRUE;
     if (g_thread.joinable()) g_thread.join();
+    invalidate_present_state();
 
     if (g_bridge_obj) {
         env->DeleteGlobalRef(g_bridge_obj);
@@ -833,7 +864,7 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
     }
 
     jclass cls = env->GetObjectClass(callbacks);
-    g_mid_video = env->GetMethodID(cls, "onVideoFrame", "(Ljava/nio/ByteBuffer;II)V");
+    g_mid_video = env->GetMethodID(cls, "onVideoFrame", "(Ljava/nio/ByteBuffer;IIJ)V");
     clear_exception(env);
     g_mid_audio = env->GetMethodID(cls, "onAudio", "(Ljava/nio/ByteBuffer;I)V");
     clear_exception(env);
@@ -873,6 +904,17 @@ Java_com_onememu_app_core_OnememuNative_nativeStopGame(JNIEnv * /*env*/,
     std::lock_guard<std::mutex> lock(g_state_mutex);
     g_running.store(false);
     if (g_thread.joinable()) g_thread.join();
+    invalidate_present_state();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_onememu_app_core_OnememuNative_nativeFrameReleased(JNIEnv * /*env*/,
+                                                           jobject /*thiz*/,
+                                                           jlong frame_id) {
+    std::lock_guard<std::mutex> lock(g_present_mutex);
+    if (g_present_frame_id == static_cast<uint64_t>(frame_id)) {
+        g_present_busy = false;
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL

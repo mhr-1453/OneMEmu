@@ -68,7 +68,18 @@ class EmulatorActivity : AppCompatActivity() {
 
     private val bitmapLock = Any()
     private var bitmap: Bitmap? = null
-    private val frameInFlight = AtomicBoolean(false)
+    private val frameLock = Any()
+
+    private class FrameTicket(val id: Long) {
+        var cancelled = false
+        var copying = false
+        var acked = false
+    }
+
+    private var activeTicket: FrameTicket? = null
+    private var nativePendingTicket: FrameTicket? = null
+    private var framesEnabled = false
+    private var surfaceReady = false
 
     @Volatile
     private var aspectHint = 0.0
@@ -99,16 +110,33 @@ class EmulatorActivity : AppCompatActivity() {
 
     private val callbacks = object : OnememuNative.Callbacks {
 
-        override fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int) {
-            if (!frameInFlight.compareAndSet(false, true)) return
-            val posted = renderHandler.post {
-                try {
-                    drawFrame(frame, width, height)
-                } catch (_: Exception) {
-                    frameInFlight.set(false)
+        override fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int, frameId: Long) {
+            val ticket = FrameTicket(frameId)
+            val accepted = synchronized(frameLock) {
+                if (!framesEnabled || activeTicket != null || nativePendingTicket != null) {
+                    false
+                } else {
+                    activeTicket = ticket
+                    nativePendingTicket = ticket
+                    true
                 }
             }
-            if (!posted) frameInFlight.set(false)
+            if (!accepted) {
+                OnememuNative.nativeFrameReleased(frameId)
+                return
+            }
+            val posted = try {
+                renderHandler.post {
+                    try {
+                        drawFrame(frame, width, height, ticket)
+                    } catch (_: Throwable) {
+                        failFrame(ticket)
+                    }
+                }
+            } catch (_: Throwable) {
+                false
+            }
+            if (!posted) failFrame(ticket)
         }
 
         override fun onAudio(samples: ByteBuffer, frames: Int) {
@@ -183,7 +211,11 @@ class EmulatorActivity : AppCompatActivity() {
             setEGLContextClientVersion(2)
             preserveEGLContextOnPause = true
             glRenderer = EmulatorGLRenderer(
-                onFrameUploaded = { frameInFlight.set(false) },
+                onFrameUploaded = { frameId ->
+                    synchronized(frameLock) {
+                        if (activeTicket?.id == frameId) activeTicket = null
+                    }
+                },
                 onError = { message -> mainHandler.post { toast(message) } }
             )
             setRenderer(glRenderer)
@@ -191,6 +223,10 @@ class EmulatorActivity : AppCompatActivity() {
         }
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
+                synchronized(frameLock) {
+                    surfaceReady = true
+                    framesEnabled = !destroyed
+                }
                 if (!running && startAttempted.compareAndSet(false, true)) {
                     startEmulation()
                 }
@@ -201,10 +237,11 @@ class EmulatorActivity : AppCompatActivity() {
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
+                synchronized(frameLock) {
+                    surfaceReady = false
+                }
                 renderHandler.removeCallbacksAndMessages(null)
-                // A queued-but-never-drawn frame would otherwise block all
-                // future presentations after the surface comes back.
-                frameInFlight.set(false)
+                resetFrames()
             }
         })
 
@@ -341,9 +378,63 @@ class EmulatorActivity : AppCompatActivity() {
         return if (file.exists()) file.absolutePath else null
     }
 
-    private fun drawFrame(frame: ByteBuffer, width: Int, height: Int) {
+    private fun releaseNativeFrame(ticket: FrameTicket) {
+        val release = synchronized(frameLock) {
+            if (nativePendingTicket === ticket && !ticket.acked) {
+                ticket.acked = true
+                nativePendingTicket = null
+                true
+            } else {
+                false
+            }
+        }
+        if (release) OnememuNative.nativeFrameReleased(ticket.id)
+    }
+
+    private fun failFrame(ticket: FrameTicket) {
+        synchronized(frameLock) {
+            ticket.cancelled = true
+            if (activeTicket === ticket) activeTicket = null
+        }
+        releaseNativeFrame(ticket)
+    }
+
+    private fun resetFrames() {
+        var release: FrameTicket? = null
+        synchronized(frameLock) {
+            framesEnabled = false
+            activeTicket?.cancelled = true
+            activeTicket = null
+            val pending = nativePendingTicket
+            pending?.cancelled = true
+            if (pending != null) {
+                if (pending.acked) {
+                    nativePendingTicket = null
+                } else if (!pending.copying) {
+                    pending.acked = true
+                    nativePendingTicket = null
+                    release = pending
+                }
+            }
+        }
+        release?.let { OnememuNative.nativeFrameReleased(it.id) }
+    }
+
+    private fun drawFrame(frame: ByteBuffer, width: Int, height: Int, ticket: FrameTicket) {
+        val shouldCopy = synchronized(frameLock) {
+            if (ticket.cancelled || ticket.acked) {
+                false
+            } else {
+                ticket.copying = true
+                true
+            }
+        }
+        if (!shouldCopy) {
+            failFrame(ticket)
+            return
+        }
         if (width <= 0 || height <= 0) {
-            frameInFlight.set(false)
+            failFrame(ticket)
             return
         }
         try {
@@ -360,16 +451,22 @@ class EmulatorActivity : AppCompatActivity() {
             }
             frame.rewind()
             bmp.copyPixelsFromBuffer(frame)
-            glRenderer.aspectHint = aspectHint
-            glRenderer.shader = retroShader
-            glRenderer.bilinear = bilinear
-            glRenderer.screenRect = if (::controller.isInitialized) controller.currentScreenRect() else null
-            surfaceView.queueEvent {
-                glRenderer.setFrame(bmp)
-                surfaceView.requestRender()
+            releaseNativeFrame(ticket)
+            val shouldRender = synchronized(frameLock) {
+                !ticket.cancelled && activeTicket === ticket
             }
-        } catch (_: Exception) {
-            frameInFlight.set(false)
+            if (shouldRender) {
+                glRenderer.aspectHint = aspectHint
+                glRenderer.shader = retroShader
+                glRenderer.bilinear = bilinear
+                glRenderer.screenRect = if (::controller.isInitialized) controller.currentScreenRect() else null
+                surfaceView.queueEvent {
+                    glRenderer.setFrame(bmp, ticket.id)
+                    surfaceView.requestRender()
+                }
+            }
+        } catch (_: Throwable) {
+            failFrame(ticket)
         }
     }
 
@@ -544,6 +641,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (::surfaceView.isInitialized) surfaceView.onPause()
         if (running) {
             OnememuNative.nativeSetPaused(true)
+            resetFrames()
             saveSram()
             synchronized(audioLock) {
                 try {
@@ -558,6 +656,9 @@ class EmulatorActivity : AppCompatActivity() {
         super.onResume()
         if (::surfaceView.isInitialized) surfaceView.onResume()
         applySettings()
+        synchronized(frameLock) {
+            framesEnabled = surfaceReady && !destroyed
+        }
         OnememuNative.nativeSetPaused(false)
         if (running) {
             synchronized(audioLock) {
@@ -575,6 +676,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         destroyed = true
+        resetFrames()
         if (::surfaceView.isInitialized) surfaceView.onPause()
         if (running) {
             OnememuNative.nativeStopGame()

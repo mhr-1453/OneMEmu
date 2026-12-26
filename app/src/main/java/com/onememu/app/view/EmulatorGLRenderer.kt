@@ -14,12 +14,14 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 class EmulatorGLRenderer(
-    private val onFrameUploaded: () -> Unit,
+    private val onFrameUploaded: (Long) -> Unit,
     private val onError: (String) -> Unit
 ) : GLSurfaceView.Renderer {
 
+    private data class PendingFrame(val bitmap: Bitmap, val id: Long)
+
     @Volatile
-    private var pendingFrame: Bitmap? = null
+    private var pendingFrame: PendingFrame? = null
 
     @Volatile
     var shader: RetroArchShader = RetroArchShader.NONE
@@ -57,8 +59,8 @@ class EmulatorGLRenderer(
         )
     )
 
-    fun setFrame(bitmap: Bitmap) {
-        pendingFrame = bitmap
+    fun setFrame(bitmap: Bitmap, frameId: Long) {
+        pendingFrame = PendingFrame(bitmap, frameId)
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -75,11 +77,12 @@ class EmulatorGLRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        val bitmap = pendingFrame
-        if (bitmap == null) {
+        val frame = pendingFrame
+        if (frame == null) {
             clear()
             return
         }
+        val bitmap = frame.bitmap
         try {
             ensureProgram()
             uploadTexture(bitmap)
@@ -89,8 +92,8 @@ class EmulatorGLRenderer(
             Log.e("OneMEmuGL", "Frame render failed", t)
             onError(message)
         } finally {
-            pendingFrame = null
-            onFrameUploaded()
+            if (pendingFrame === frame) pendingFrame = null
+            onFrameUploaded(frame.id)
         }
     }
 

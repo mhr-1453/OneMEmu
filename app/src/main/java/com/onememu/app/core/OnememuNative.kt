@@ -7,7 +7,7 @@ import java.nio.ByteBuffer
  *
  * The C++ side resolves the [Callbacks] methods by name, so their
  * signatures must stay in sync with onememu_native.cpp:
- *   onVideoFrame(ByteBuffer, int, int)  -> (Ljava/nio/ByteBuffer;II)V
+ *   onVideoFrame(ByteBuffer, int, int, long) -> (Ljava/nio/ByteBuffer;IIJ)V
  *   onAudio(ByteBuffer, int)            -> (Ljava/nio/ByteBuffer;I)V
  *   onAvInfo(double, double, double, int, int) -> (DDII)V
  *   onCoreError(String)                 -> (Ljava/lang/String;)V
@@ -16,7 +16,7 @@ object OnememuNative {
 
     interface Callbacks {
         /** RGBA8888 frame produced by the core, called from the emulation thread. */
-        fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int)
+        fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int, frameId: Long)
 
         /** PCM16 interleaved stereo audio chunk, called from the emulation thread. */
         fun onAudio(samples: ByteBuffer, frames: Int)
@@ -45,6 +45,7 @@ object OnememuNative {
     external fun nativeStartGame(callbacks: Callbacks): Boolean
 
     external fun nativeStopGame()
+    external fun nativeFrameReleased(frameId: Long)
     external fun nativeReset()
     external fun nativeSetPaused(paused: Boolean)
 
