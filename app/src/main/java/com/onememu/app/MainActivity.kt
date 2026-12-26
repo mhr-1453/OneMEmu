@@ -102,10 +102,15 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
 
     private var appTheme = AppTheme.ONEMEMU
+    private var openingSwitch = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appTheme = Settings.appTheme(this)
+        if (appTheme == AppTheme.SWITCH) {
+            openSwitchHome()
+            return
+        }
         setContent {
             OneMEmuTheme(appTheme) {
                 MainTabsScreen(switchMode = appTheme == AppTheme.SWITCH)
@@ -117,6 +122,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val newTheme = Settings.appTheme(this)
+        if (newTheme == AppTheme.SWITCH) {
+            openSwitchHome()
+            return
+        }
         if (newTheme != appTheme) {
             appTheme = newTheme
             setContent {
@@ -126,9 +135,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun openSwitchHome() {
+        if (openingSwitch) return
+        openingSwitch = true
+        startActivity(Intent(this, SwitchHomeActivity::class.java))
+        finish()
+    }
 }
 
-private fun pinGame(context: Context, game: GameEntry) {
+internal fun pinGame(context: Context, game: GameEntry) {
     val manager = context.getSystemService(ShortcutManager::class.java)
     if (manager == null) {
         Toast.makeText(context, "Kısayol oluşturulamadı", Toast.LENGTH_SHORT).show()
