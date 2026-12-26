@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onememu.app.data.GamepadSkin
 import com.onememu.app.data.Settings
 
 class SettingsActivity : ComponentActivity() {
@@ -58,12 +61,17 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var smooth by remember { mutableStateOf(Settings.bilinear(context)) }
     var haptics by remember { mutableStateOf(Settings.haptics(context)) }
     var frameSkip by remember { mutableStateOf(Settings.frameSkip(context)) }
+    var gamepadSkin by remember { mutableStateOf(Settings.gamepadSkin(context)) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Ayarlar", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
@@ -134,6 +142,29 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     haptics = it
                     Settings.setHaptics(context, it)
                 }
+                Text(
+                    "Gamepad skini",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GamepadSkin.entries.forEach { skin ->
+                        FilterChip(
+                            selected = gamepadSkin == skin,
+                            onClick = {
+                                gamepadSkin = skin
+                                Settings.setGamepadSkin(context, skin)
+                            },
+                            label = { Text(skin.label) }
+                        )
+                    }
+                }
+                Text(
+                    "Neon mor vurgularla modern; Klasik sade görünüm sunar.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
             }
 
             Text(
@@ -150,6 +181,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
