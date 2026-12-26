@@ -81,6 +81,8 @@ class TouchControllerView @JvmOverloads constructor(
         val ids: IntArray
     )
 
+    // Regions are only built in onSizeChanged; every entry point below guards
+    // against touches/draws arriving before the first layout pass.
     private lateinit var regions: List<Region>
     private lateinit var dpadRegion: Region
     private val pointerRegions = HashMap<Int, Region?>()
@@ -136,6 +138,7 @@ class TouchControllerView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (!::regions.isInitialized) return
         drawShoulder(canvas, shoulderL, "L", BTN_L)
         drawShoulder(canvas, shoulderR, "R", BTN_R)
         drawPill(canvas, pillSelect, "SELECT", BTN_SELECT)
@@ -239,6 +242,7 @@ class TouchControllerView @JvmOverloads constructor(
     }
 
     private fun regionAt(x: Float, y: Float): Region? {
+        if (!::regions.isInitialized) return null
         for (region in regions) {
             val rect = region.rect
             if (rect != null && rect.contains(x, y)) return region
@@ -250,6 +254,10 @@ class TouchControllerView @JvmOverloads constructor(
     }
 
     private fun assign(pointerId: Int, x: Float, y: Float) {
+        // dpadRegion is read below even when nothing is hit; touch events can
+        // (in theory) arrive before onSizeChanged ran, and reading an
+        // uninitialized lateinit property would crash the app.
+        if (!::regions.isInitialized || !::dpadRegion.isInitialized) return
         val region = regionAt(x, y)
         val ids: IntArray = when {
             region == null -> IntArray(0)
@@ -281,6 +289,7 @@ class TouchControllerView @JvmOverloads constructor(
 
     private fun unassign(pointerId: Int) {
         val prev = pointerRegions.remove(pointerId) ?: return
+        if (!::dpadRegion.isInitialized) return
         val ids = if (prev === dpadRegion) {
             pointerDpadIds.remove(pointerId) ?: IntArray(0)
         } else {
