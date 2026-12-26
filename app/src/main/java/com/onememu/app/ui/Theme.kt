@@ -31,13 +31,13 @@ private val OneMEmuSwitchColors = darkColorScheme(
     onSecondary = Color(0xFF00131C),
     secondaryContainer = Color(0xFF073B52),
     onSecondaryContainer = Color(0xFFC8F1FF),
-    background = Color(0xFF101522),
+    background = Color(0xFF0B0D12),
     onBackground = Color(0xFFF4F7FB),
-    surface = Color(0xFF1B2433),
+    surface = Color(0xFF11151C),
     onSurface = Color(0xFFF4F7FB),
-    surfaceVariant = Color(0xFF273449),
-    onSurfaceVariant = Color(0xFFC2C9D8),
-    outlineVariant = Color(0xFF465570)
+    surfaceVariant = Color(0xFF272D38),
+    onSurfaceVariant = Color(0xFFB8C0CC),
+    outlineVariant = Color(0xFF3A4350)
 )
 
 @Composable

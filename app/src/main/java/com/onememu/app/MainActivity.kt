@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
         appTheme = Settings.appTheme(this)
         setContent {
             OneMEmuTheme(appTheme) {
-                MainTabsScreen()
+                MainTabsScreen(switchMode = appTheme == AppTheme.SWITCH)
             }
         }
         CrashReportDialog.showStored(this)
@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
             appTheme = newTheme
             setContent {
                 OneMEmuTheme(appTheme) {
-                    MainTabsScreen()
+                    MainTabsScreen(switchMode = appTheme == AppTheme.SWITCH)
                 }
             }
         }
@@ -159,7 +159,7 @@ private fun pinGame(context: Context, game: GameEntry) {
 }
 
 /** Bottom navigation destinations: Ana Sayfa / Arama / Favoriler / Sistemler. */
-private enum class Tab(val label: String, val icon: ImageVector) {
+internal enum class Tab(val label: String, val icon: ImageVector) {
     Home("Ana Sayfa", Icons.Filled.Home),
     Search("Arama", Icons.Filled.Search),
     Favorites("Favoriler", Icons.Filled.Favorite),
@@ -169,7 +169,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 private const val GAME_PAGE_SIZE = 20
 
 @Composable
-private fun MainTabsScreen() {
+private fun MainTabsScreen(switchMode: Boolean = false) {
     val context = LocalContext.current
     var games by remember { mutableStateOf<List<GameEntry>>(emptyList()) }
     var libraryLoaded by remember { mutableStateOf(false) }
@@ -219,55 +219,71 @@ private fun MainTabsScreen() {
         }
     }
 
+    val selectTab: (Tab) -> Unit = { entry ->
+        tab = entry
+        if (entry != Tab.Systems) selectedSystem = null
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp
-            ) {
-                Tab.entries.forEach { entry ->
-                    NavigationBarItem(
-                        selected = tab == entry,
-                        onClick = {
-                            tab = entry
-                            if (entry != Tab.Systems) selectedSystem = null
-                        },
-                        icon = { Icon(entry.icon, contentDescription = entry.label) },
-                        label = { Text(entry.label) }
-                    )
+            if (switchMode) {
+                SwitchBottomBar(tab = tab, onSelect = selectTab)
+            } else {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    Tab.entries.forEach { entry ->
+                        NavigationBarItem(
+                            selected = tab == entry,
+                            onClick = { selectTab(entry) },
+                            icon = { Icon(entry.icon, contentDescription = entry.label) },
+                            label = { Text(entry.label) }
+                        )
+                    }
                 }
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { picker.launch(null) },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Oyun ekle") },
-                shape = RoundedCornerShape(24.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+            if (switchMode) {
+                SwitchAddButton(onClick = { picker.launch(null) })
+            } else {
+                ExtendedFloatingActionButton(
+                    onClick = { picker.launch(null) },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("Oyun ekle") },
+                    shape = RoundedCornerShape(24.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "OneMEmu",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = {
+            if (switchMode) {
+                SwitchHeader(onSettings = {
                     context.startActivity(Intent(context, SettingsActivity::class.java))
-                }) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Ayarlar")
+                })
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "OneMEmu",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = {
+                        context.startActivity(Intent(context, SettingsActivity::class.java))
+                    }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Ayarlar")
+                    }
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -278,18 +294,62 @@ private fun MainTabsScreen() {
                     )
                 } else {
                     when (tab) {
-                        Tab.Home -> HomeTab(games, playGame) { actionGame = it }
-                        Tab.Search -> SearchTab(
-                            games, query,
-                            onQueryChange = { query = it },
-                            onPlay = playGame,
-                        ) { actionGame = it }
-                        Tab.Favorites -> FavoritesTab(games, playGame) { actionGame = it }
-                        Tab.Systems -> SystemsTab(
-                            games, selectedSystem,
-                            onSelect = { selectedSystem = it },
-                            onPlay = playGame,
-                        ) { actionGame = it }
+                        Tab.Home -> {
+                            if (switchMode) {
+                                SwitchHomeTab(
+                                    games = games,
+                                    onPlay = playGame,
+                                    onLongPress = { actionGame = it }
+                                )
+                            } else {
+                                HomeTab(games, playGame) { actionGame = it }
+                            }
+                        }
+                        Tab.Search -> {
+                            if (switchMode) {
+                                SwitchSearchTab(
+                                    games = games,
+                                    query = query,
+                                    onQueryChange = { query = it },
+                                    onPlay = playGame,
+                                    onLongPress = { actionGame = it }
+                                )
+                            } else {
+                                SearchTab(
+                                    games, query,
+                                    onQueryChange = { query = it },
+                                    onPlay = playGame,
+                                ) { actionGame = it }
+                            }
+                        }
+                        Tab.Favorites -> {
+                            if (switchMode) {
+                                SwitchFavoritesTab(
+                                    games = games,
+                                    onPlay = playGame,
+                                    onLongPress = { actionGame = it }
+                                )
+                            } else {
+                                FavoritesTab(games, playGame) { actionGame = it }
+                            }
+                        }
+                        Tab.Systems -> {
+                            if (switchMode) {
+                                SwitchSystemsTab(
+                                    games = games,
+                                    selected = selectedSystem,
+                                    onSelect = { selectedSystem = it },
+                                    onPlay = playGame,
+                                    onLongPress = { actionGame = it }
+                                )
+                            } else {
+                                SystemsTab(
+                                    games, selectedSystem,
+                                    onSelect = { selectedSystem = it },
+                                    onPlay = playGame,
+                                ) { actionGame = it }
+                            }
+                        }
                     }
                 }
             }
@@ -659,7 +719,7 @@ private fun GameActionRow(
 }
 
 @Composable
-private fun ConsoleIcon(platform: Platform, modifier: Modifier = Modifier) {
+internal fun ConsoleIcon(platform: Platform, modifier: Modifier = Modifier) {
     val icon = when (platform) {
         Platform.NES -> R.drawable.ic_console_nes
         Platform.SNES -> R.drawable.ic_console_snes

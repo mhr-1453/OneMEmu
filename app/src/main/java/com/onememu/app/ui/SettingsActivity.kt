@@ -344,7 +344,7 @@ private fun ThemeSettings(
     }
     Text(
         if (theme == AppTheme.SWITCH) {
-            "OneMEmu Switch: yatay yerleşim ve mavi/kırmızı Switch renkleri."
+            "OneMEmu Switch: yatay oyun kartları, alt simge menüsü ve konsol kartlarıyla Switch ana menüsü tarzı."
         } else {
             "Mevcut koyu OneMEmu teması."
         },
