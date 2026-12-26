@@ -590,6 +590,7 @@ void unload_core_locked(JNIEnv *env) {
     g_frame_h = 0;
     g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
     g_shutdown_requested.store(false);
+    g_paused.store(false, std::memory_order_relaxed);
     g_pause_requested.store(false);
     g_emu_busy.store(false);
     g_fast_forward.store(false);
@@ -853,6 +854,8 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
     notify_av_info(env);
 
     g_shutdown_requested.store(false);
+    g_paused.store(false, std::memory_order_relaxed);
+    g_pause_requested.store(false);
     g_running.store(true);
     try {
         g_thread = std::thread(run_loop);

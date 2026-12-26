@@ -4,23 +4,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- D-pad cross -->
     <path
-        android:fillColor="#7C6CFF"
-        android:pathData="M30,38 h8 v8 h8 v8 h-8 v8 h-8 v-8 h-8 v-8 h8 Z" />
-
-    <!-- Face buttons -->
+        android:fillColor="#BFF736"
+        android:pathData="M49,25 H59 V78 H49 Z" />
     <path
-        android:fillColor="#2EE6D6"
-        android:pathData="M70,42 m-6,0 a6,6 0 1,1 12,0 a6,6 0 1,1 -12,0" />
+        android:fillColor="#BFF736"
+        android:pathData="M39,33 H48 V42 H39 Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M80,56 m-6,0 a6,6 0 1,1 12,0 a6,6 0 1,1 -12,0" />
-
-    <!-- Start / Select pill -->
+        android:fillColor="#BFF736"
+        android:pathData="M39,69 H48 V78 H39 Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M46,64 h14 a3,3 0 0 1 0,6 h-14 a3,3 0 0 1 0,-6 Z" />
-
+        android:fillColor="#BFF736"
+        android:pathData="M60,69 H69 V78 H60 Z" />
 </vector>

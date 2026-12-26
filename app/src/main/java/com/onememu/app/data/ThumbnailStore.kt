@@ -62,17 +62,22 @@ object ThumbnailStore {
         downloadSemaphore.withPermit {
             var result: Bitmap? = null
             for (url in thumbnailUrls(game)) {
-                val bitmap = fetch(url, cacheFile) ?: continue
-                missing.remove(key)
-                memoryCache.put(key, bitmap)
-                result = bitmap
-                break
+                result = fetch(url, cacheFile)
+                if (result != null) break
             }
             if (result == null) {
+                val fallbackUrl = runCatching { FetchartStore.findImageUrl(game) }.getOrNull()
+                if (fallbackUrl != null) result = fetch(fallbackUrl, cacheFile)
+            }
+            val loaded = result
+            if (loaded != null) {
+                missing.remove(key)
+                memoryCache.put(key, loaded)
+            } else {
                 missing[key] = System.currentTimeMillis()
                 cacheFile.delete()
             }
-            result
+            loaded
         }
 
     private fun fetch(url: String, cacheFile: File): Bitmap? {

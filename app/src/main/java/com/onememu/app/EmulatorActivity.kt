@@ -554,8 +554,8 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applySettings()
+        OnememuNative.nativeSetPaused(false)
         if (running) {
-            OnememuNative.nativeSetPaused(false)
             synchronized(audioLock) {
                 if (audioEnabled) {
                     if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
