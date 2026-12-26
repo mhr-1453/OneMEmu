@@ -49,6 +49,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_ROM_PATH = "rom_path"
+        const val EXTRA_RESTART = "restart_game"
     }
 
     private lateinit var rootView: FrameLayout
@@ -288,8 +289,11 @@ class EmulatorActivity : AppCompatActivity() {
             return
         }
 
+        val restart = intent.getBooleanExtra(EXTRA_RESTART, false)
+        if (restart) OnememuNative.nativeReset()
+
         val srm = File(saveDir, rom.nameWithoutExtension + ".srm")
-        if (srm.exists()) {
+        if (!restart && srm.exists()) {
             try {
                 OnememuNative.nativeLoadSram(srm.readBytes())
             } catch (_: Exception) {

@@ -1,7 +1,12 @@
 package com.onememu.app
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -36,20 +41,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
@@ -66,8 +75,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +90,7 @@ import com.onememu.app.R
 import com.onememu.app.data.GameEntry
 import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.Platform
+import com.onememu.app.data.ThumbnailStore
 import com.onememu.app.ui.OneMEmuTheme
 import com.onememu.app.ui.SettingsActivity
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +108,36 @@ class MainActivity : ComponentActivity() {
         }
         CrashReportDialog.showStored(this)
     }
+}
+
+private fun pinGame(context: Context, game: GameEntry) {
+    val manager = context.getSystemService(ShortcutManager::class.java)
+    if (manager == null) {
+        Toast.makeText(context, "Kısayol oluşturulamadı", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val intent = Intent(context, EmulatorActivity::class.java)
+        .setAction(Intent.ACTION_VIEW)
+        .putExtra(EmulatorActivity.EXTRA_ROM_PATH, game.path)
+    val shortcut = ShortcutInfo.Builder(
+        context,
+        "game_${Integer.toHexString(game.path.hashCode())}"
+    )
+        .setShortLabel(game.title.take(20))
+        .setLongLabel(game.title)
+        .setIcon(android.graphics.drawable.Icon.createWithResource(context, R.mipmap.ic_launcher))
+        .setIntent(intent)
+        .build()
+    val pinned = try {
+        manager.requestPinShortcut(shortcut, null)
+    } catch (_: Exception) {
+        false
+    }
+    Toast.makeText(
+        context,
+        if (pinned) "Ana ekrana eklendi" else "Kısayol oluşturulamadı",
+        Toast.LENGTH_SHORT
+    ).show()
 }
 
 /** Bottom navigation destinations: Ana Sayfa / Arama / Favoriler / Sistemler. */
@@ -116,6 +159,7 @@ private fun MainTabsScreen() {
     var query by remember { mutableStateOf("") }
     var selectedSystem by remember { mutableStateOf<Platform?>(null) }
     var pendingRemove by remember { mutableStateOf<GameEntry?>(null) }
+    var actionGame by remember { mutableStateOf<GameEntry?>(null) }
     val scope = rememberCoroutineScope()
 
     val reloadGames: suspend () -> Unit = {
@@ -134,7 +178,7 @@ private fun MainTabsScreen() {
         }
     }
 
-    val playGame: (GameEntry) -> Unit = { game ->
+    val openGame: (GameEntry, Boolean) -> Unit = { game, restart ->
         scope.launch {
             withContext(Dispatchers.IO) { GameLibrary.markPlayed(context, game.path) }
             reloadGames()
@@ -142,8 +186,11 @@ private fun MainTabsScreen() {
         context.startActivity(
             Intent(context, EmulatorActivity::class.java)
                 .putExtra(EmulatorActivity.EXTRA_ROM_PATH, game.path)
+                .putExtra(EmulatorActivity.EXTRA_RESTART, restart)
         )
     }
+    val playGame: (GameEntry) -> Unit = { openGame(it, false) }
+    val restartGame: (GameEntry) -> Unit = { openGame(it, true) }
 
     val toggleFavorite: (GameEntry) -> Unit = { game ->
         scope.launch {
@@ -213,24 +260,49 @@ private fun MainTabsScreen() {
                     )
                 } else {
                     when (tab) {
-                        Tab.Home -> HomeTab(games, playGame, toggleFavorite) { pendingRemove = it }
+                        Tab.Home -> HomeTab(games, playGame) { actionGame = it }
                         Tab.Search -> SearchTab(
                             games, query,
                             onQueryChange = { query = it },
                             onPlay = playGame,
-                            onToggleFavorite = toggleFavorite
-                        ) { pendingRemove = it }
-                        Tab.Favorites -> FavoritesTab(games, playGame, toggleFavorite) { pendingRemove = it }
+                        ) { actionGame = it }
+                        Tab.Favorites -> FavoritesTab(games, playGame) { actionGame = it }
                         Tab.Systems -> SystemsTab(
                             games, selectedSystem,
                             onSelect = { selectedSystem = it },
                             onPlay = playGame,
-                            onToggleFavorite = toggleFavorite
-                        ) { pendingRemove = it }
+                        ) { actionGame = it }
                     }
                 }
             }
         }
+    }
+
+    actionGame?.let { game ->
+        GameActionsSheet(
+            game = game,
+            onDismiss = { actionGame = null },
+            onPlay = {
+                actionGame = null
+                playGame(game)
+            },
+            onRestart = {
+                actionGame = null
+                restartGame(game)
+            },
+            onToggleFavorite = {
+                actionGame = null
+                toggleFavorite(game)
+            },
+            onPin = {
+                actionGame = null
+                pinGame(context, game)
+            },
+            onRemove = {
+                actionGame = null
+                pendingRemove = game
+            }
+        )
     }
 
     pendingRemove?.let { game ->
@@ -259,7 +331,6 @@ private fun MainTabsScreen() {
 private fun HomeTab(
     games: List<GameEntry>,
     onPlay: (GameEntry) -> Unit,
-    onToggleFavorite: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit
 ) {
     if (games.isEmpty()) {
@@ -295,7 +366,11 @@ private fun HomeTab(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         recents.forEach { game ->
-                            RecentCard(game = game, onClick = { onPlay(game) })
+                            RecentCard(
+                                game = game,
+                                onClick = { onPlay(game) },
+                                onLongClick = { onLongPress(game) }
+                            )
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -307,8 +382,7 @@ private fun HomeTab(
             GameCard(
                 game = game,
                 onClick = { onPlay(game) },
-                onLongClick = { onLongPress(game) },
-                onToggleFavorite = { onToggleFavorite(game) }
+                onLongClick = { onLongPress(game) }
             )
         }
         if (visibleGames.size < games.size) {
@@ -327,7 +401,6 @@ private fun SearchTab(
     query: String,
     onQueryChange: (String) -> Unit,
     onPlay: (GameEntry) -> Unit,
-    onToggleFavorite: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -380,7 +453,7 @@ private fun SearchTab(
                 else "\"$trimmed\" ile eşleşen oyun bulunamadı."
             )
         } else {
-            GameGrid(results, onPlay, onToggleFavorite, onLongPress)
+            GameGrid(results, onPlay, onLongPress)
         }
     }
 }
@@ -389,17 +462,16 @@ private fun SearchTab(
 private fun FavoritesTab(
     games: List<GameEntry>,
     onPlay: (GameEntry) -> Unit,
-    onToggleFavorite: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit
 ) {
     val favorites = remember(games) { games.filter { it.favorite } }
     if (favorites.isEmpty()) {
         EmptyState(
             title = "Favori oyun yok",
-            message = "Bir oyunun kartındaki yıldıza dokunarak favorilerine ekleyebilirsin."
+            message = "Bir oyunun kartına basılı tut ve Favorilere Ekle'yi seç."
         )
     } else {
-        GameGrid(favorites, onPlay, onToggleFavorite, onLongPress)
+        GameGrid(favorites, onPlay, onLongPress)
     }
 }
 
@@ -409,7 +481,6 @@ private fun SystemsTab(
     selected: Platform?,
     onSelect: (Platform?) -> Unit,
     onPlay: (GameEntry) -> Unit,
-    onToggleFavorite: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit
 ) {
     val snapshot = games
@@ -490,9 +561,82 @@ private fun SystemsTab(
             if (list.isEmpty()) {
                 EmptyState("Oyun yok", "Bu sistem için henüz oyun eklenmemiş.")
             } else {
-                GameGrid(list, onPlay, onToggleFavorite, onLongPress)
+                GameGrid(list, onPlay, onLongPress)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GameActionsSheet(
+    game: GameEntry,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    onRestart: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onPin: () -> Unit,
+    onRemove: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            Text(
+                game.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(12.dp))
+            GameActionRow(Icons.Filled.PlayArrow, "Devam Et", onClick = onPlay)
+            GameActionRow(Icons.Filled.Refresh, "Yeniden Başlat", onClick = onRestart)
+            GameActionRow(
+                Icons.Filled.Favorite,
+                if (game.favorite) "Favorilerden Çıkar" else "Favorilere Ekle",
+                onClick = onToggleFavorite
+            )
+            GameActionRow(Icons.Filled.PushPin, "Ana Ekrana Sabitle", onClick = onPin)
+            GameActionRow(
+                Icons.Filled.Delete,
+                "Kütüphaneden Kaldır",
+                destructive = true,
+                onClick = onRemove
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun GameActionRow(
+    icon: ImageVector,
+    label: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val color = if (destructive) Color(0xFFFF6B6B) else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(label, color = color, fontSize = 16.sp)
     }
 }
 
@@ -516,7 +660,6 @@ private fun ConsoleIcon(platform: Platform, modifier: Modifier = Modifier) {
 private fun GameGrid(
     games: List<GameEntry>,
     onPlay: (GameEntry) -> Unit,
-    onToggleFavorite: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit
 ) {
     var visibleCount by remember(games) { mutableStateOf(GAME_PAGE_SIZE) }
@@ -532,8 +675,7 @@ private fun GameGrid(
             GameCard(
                 game = game,
                 onClick = { onPlay(game) },
-                onLongClick = { onLongPress(game) },
-                onToggleFavorite = { onToggleFavorite(game) }
+                onLongClick = { onLongPress(game) }
             )
         }
         if (visibleGames.size < games.size) {
@@ -592,8 +734,7 @@ private fun EmptyState(title: String, message: String) {
 private fun GameCard(
     game: GameEntry,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onLongClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -603,80 +744,84 @@ private fun GameCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .background(Color(game.platform.color), RoundedCornerShape(50))
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        game.platform.label,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(50))
-                        .clickable { onToggleFavorite() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (game.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        contentDescription = if (game.favorite) "Favoriden çıkar" else "Favorilere ekle",
-                        tint = if (game.favorite) Color(0xFFFFC93C)
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+        Column {
+            GamePoster(game, Modifier.fillMaxWidth().height(170.dp))
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    game.platform.label,
+                    color = Color(game.platform.color),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    game.title,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                game.title,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
 
 @Composable
-private fun RecentCard(game: GameEntry, onClick: () -> Unit) {
+private fun GamePoster(game: GameEntry, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var bitmap by remember(game.path) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(game.path) {
+        bitmap = runCatching { ThumbnailStore.load(context, game) }.getOrNull()
+    }
+    Box(
+        modifier = modifier.background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val image = bitmap
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = game.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color(game.platform.color).copy(alpha = 0.30f)),
+                contentAlignment = Alignment.Center
+            ) {
+                ConsoleIcon(game.platform, Modifier.size(48.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecentCard(game: GameEntry, onClick: () -> Unit, onLongClick: () -> Unit) {
     Card(
         modifier = Modifier
             .width(144.dp)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Box(
-                Modifier
-                    .background(Color(game.platform.color), RoundedCornerShape(50))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
+        Column {
+            GamePoster(game, Modifier.fillMaxWidth().height(130.dp))
+            Column(Modifier.padding(10.dp)) {
                 Text(
-                    game.platform.label,
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
+                    game.title,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                game.title,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
