@@ -1,13 +1,12 @@
 package com.onememu.app.data
 
 enum class GamepadSkin(val id: String, val label: String) {
-    AUTO("auto", "Delta"),
+    ONEMEMU("onememu", "OneMEmu"),
     CLASSIC("classic", "Klasik"),
-    NEON("neon", "Neon"),
-    ONEMEMU("onememu", "OneMEmu");
+    NEON("neon", "Neon");
 
     companion object {
         fun fromId(id: String?): GamepadSkin =
-            entries.firstOrNull { it.id == id } ?: AUTO
+            entries.firstOrNull { it.id == id } ?: ONEMEMU
     }
 }

@@ -96,7 +96,15 @@ internal class OneMEmuSkinRenderer(context: Context) {
         val dpad = currentDpad
         if (dpad != null && pressedIds.any { it in BTN_UP..BTN_RIGHT }) {
             overlayPaint.color = 0x33FFFFFF
-            canvas.drawCircle(dpad.cx, dpad.cy, dpad.radius * 0.55f, overlayPaint)
+            val halfThickness = dpad.radius * 0.36f
+            canvas.drawRect(
+                dpad.cx - dpad.radius, dpad.cy - halfThickness,
+                dpad.cx + dpad.radius, dpad.cy + halfThickness, overlayPaint
+            )
+            canvas.drawRect(
+                dpad.cx - halfThickness, dpad.cy - dpad.radius,
+                dpad.cx + halfThickness, dpad.cy + dpad.radius, overlayPaint
+            )
         }
         currentRegions.forEach { region ->
             if (region.ids.any { pressedIds.contains(it) }) drawPressed(canvas, region)

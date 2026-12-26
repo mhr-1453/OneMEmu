@@ -139,26 +139,30 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     fontSize = 12.sp
                 )
                 Text(
-                    "RetroArch shaderları",
+                    "OneMEmu shaderları",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RetroArchShader.entries.forEach { preset ->
-                        FilterChip(
-                            shape = RoundedCornerShape(20.dp),
-                            selected = shader == preset,
-                            onClick = {
-                                shader = preset
-                                Settings.setRetroShader(context, preset)
-                            },
-                            label = { Text(preset.label) }
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RetroArchShader.entries.chunked(2).forEach { presets ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            presets.forEach { preset ->
+                                FilterChip(
+                                    shape = RoundedCornerShape(20.dp),
+                                    selected = shader == preset,
+                                    onClick = {
+                                        shader = preset
+                                        Settings.setRetroShader(context, preset)
+                                    },
+                                    label = { Text(preset.label) }
+                                )
+                            }
+                        }
                     }
                 }
                 Text(
-                    "Resmi RetroArch GLSL preset’leri; performans için kapalı bırakabilirsin.",
+                    "Kendi yazdığımız GLSL efektleri: CRT eğriliği, ışık, scanline, mask ve vignette.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )

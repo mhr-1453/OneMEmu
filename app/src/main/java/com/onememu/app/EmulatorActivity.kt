@@ -43,7 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Renders core video onto a SurfaceView (letterboxed, RGBA8888 bitmaps)
  * and streams core audio through an AudioTrack. Input comes from the
- * Delta-style [TouchControllerView] overlay.
+ * Console-style [TouchControllerView] overlay.
  */
 class EmulatorActivity : AppCompatActivity() {
 
@@ -183,7 +183,6 @@ class EmulatorActivity : AppCompatActivity() {
             setEGLContextClientVersion(2)
             preserveEGLContextOnPause = true
             glRenderer = EmulatorGLRenderer(
-                context = this@EmulatorActivity,
                 onFrameUploaded = { frameInFlight.set(false) },
                 onError = { message -> mainHandler.post { toast(message) } }
             )

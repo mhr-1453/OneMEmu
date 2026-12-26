@@ -1,11 +1,11 @@
 package com.onememu.app.data
 
-enum class RetroArchShader(val id: String, val label: String, val assetPath: String?) {
-    NONE("none", "Kapalı", null),
-    CRT_LOTTES("crt", "Lottes", "crt/crt-lottes-fast.glslp"),
-    CRT_GEOM("crt_geom", "Geom", "crt/crt-geom.glslp"),
-    SCANLINE("scanlines", "Scanline", "scanlines/scanline.glslp"),
-    PIXELLATE("pixelate", "Pixellate", "interpolation/pixellate.glslp");
+enum class RetroArchShader(val id: String, val label: String, val effectId: Int) {
+    NONE("none", "Kapalı", -1),
+    CRT_LOTTES("crt", "OneMEmu CRT", 0),
+    CRT_GEOM("crt_geom", "OneMEmu Geom", 3),
+    SCANLINE("scanlines", "OneMEmu Scan", 1),
+    PIXELLATE("pixelate", "OneMEmu Pixel", 2);
 
     companion object {
         fun fromId(id: String?): RetroArchShader =

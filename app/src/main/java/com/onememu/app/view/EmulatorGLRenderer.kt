@@ -1,6 +1,5 @@
 package com.onememu.app.view
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.opengl.GLES20
@@ -15,11 +14,9 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 class EmulatorGLRenderer(
-    context: Context,
     private val onFrameUploaded: () -> Unit,
     private val onError: (String) -> Unit
 ) : GLSurfaceView.Renderer {
-    private val assetManager = context.assets
 
     @Volatile
     private var pendingFrame: Bitmap? = null
@@ -41,8 +38,7 @@ class EmulatorGLRenderer(
     private var textureId = 0
     private var program = 0
     private var compiledShader: RetroArchShader? = null
-    private var presetLinear = false
-    private var frameCount = 0
+    private var compiledEffect = -1
 
     private val vertexBuffer = floatBuffer(
         floatArrayOf(
@@ -60,14 +56,6 @@ class EmulatorGLRenderer(
             1f, 0f, 0f, 1f
         )
     )
-    private val colorBuffer = floatBuffer(
-        floatArrayOf(
-            1f, 1f, 1f, 1f,
-            1f, 1f, 1f, 1f,
-            1f, 1f, 1f, 1f,
-            1f, 1f, 1f, 1f
-        )
-    )
 
     fun setFrame(bitmap: Bitmap) {
         pendingFrame = bitmap
@@ -77,6 +65,7 @@ class EmulatorGLRenderer(
         textureId = 0
         program = 0
         compiledShader = null
+        compiledEffect = -1
         GLES20.glClearColor(0f, 0f, 0f, 1f)
     }
 
@@ -116,64 +105,21 @@ class EmulatorGLRenderer(
             createProgram(requested)
         } catch (t: Throwable) {
             val message = t.message ?: t.javaClass.simpleName
-            onError("Shader yüklenemedi: $message")
+            onError("Shader yüklenemedi (${requested.label}): $message")
             if (requested == RetroArchShader.NONE) throw t
             createProgram(RetroArchShader.NONE)
         }
         program = created
         compiledShader = requested
+        compiledEffect = requested.effectId
     }
 
     private fun createProgram(shader: RetroArchShader): Int {
-        val assetPath = shader.assetPath
-        if (shader == RetroArchShader.NONE || assetPath == null) {
-            presetLinear = false
+        if (shader == RetroArchShader.NONE) {
             return linkProgram(STOCK_VERTEX, STOCK_FRAGMENT)
         }
-        val preset = readPreset(assetPath)
-        presetLinear = preset.linear
-        val source = readAsset(preset.fragmentPath)
-        return linkProgram(prepareSource(source, "VERTEX"), prepareSource(source, "FRAGMENT"))
+        return linkProgram(STOCK_VERTEX, CUSTOM_FRAGMENT)
     }
-
-    private fun readPreset(assetPath: String): ShaderPreset {
-        var passes = 1
-        var fragment: String? = null
-        var linear = false
-        readAsset(assetPath).lines().forEach { raw ->
-            val line = raw.substringBefore('#').trim()
-            if (line.isEmpty()) return@forEach
-            val parts = line.split('=', limit = 2)
-            if (parts.size != 2) return@forEach
-            when (parts[0].trim()) {
-                "shaders" -> passes = parts[1].trim().trim('"').toIntOrNull() ?: 1
-                "shader0" -> fragment = parts[1].trim().trim('"')
-                "filter_linear0" -> linear = parts[1].trim().trim('"').equals("true", true)
-            }
-        }
-        if (passes != 1) {
-            throw IllegalArgumentException("Desteklenmeyen preset: $assetPath")
-        }
-        val fragmentName = fragment?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("Preset'te shader bulunamadı: $assetPath")
-        val directory = assetPath.substringBeforeLast('/', "")
-        val fragmentPath = if (fragmentName.startsWith("shaders/")) {
-            "$directory/$fragmentName"
-        } else {
-            fragmentName
-        }
-        return ShaderPreset(fragmentPath, linear)
-    }
-
-    private fun prepareSource(source: String, define: String): String {
-        val body = source.lineSequence()
-            .filterNot { it.trimStart().startsWith("#pragma") }
-            .joinToString("\n")
-        return "#define $define\n$body"
-    }
-
-    private fun readAsset(path: String): String =
-        assetManager.open(path).bufferedReader().use { it.readText() }
 
     private fun linkProgram(vertexSource: String, fragmentSource: String): Int {
         val vertex = compileShader(GLES20.GL_VERTEX_SHADER, vertexSource)
@@ -226,7 +172,7 @@ class EmulatorGLRenderer(
             textureId = ids[0]
         }
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
-        val filter = if (bilinear || presetLinear) GLES20.GL_LINEAR else GLES20.GL_NEAREST
+        val filter = if (bilinear) GLES20.GL_LINEAR else GLES20.GL_NEAREST
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, filter)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, filter)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
@@ -266,18 +212,13 @@ class EmulatorGLRenderer(
 
         bindAttribute("VertexCoord", vertexBuffer)
         bindAttribute("TexCoord", textureBuffer)
-        bindAttribute("COLOR", colorBuffer)
-        setMatrix("MVPMatrix", IDENTITY_MATRIX)
         setFloat2("OutputSize", viewportWidth.toFloat(), viewportHeight.toFloat())
         setFloat2("TextureSize", bitmap.width.toFloat(), bitmap.height.toFloat())
-        setFloat2("InputSize", bitmap.width.toFloat(), bitmap.height.toFloat())
-        setInt("FrameDirection", 0)
-        setInt("FrameCount", frameCount++)
+        setInt("Effect", compiledEffect)
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
         setInt("Texture", 0)
-        setInt("Source", 0)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         disableAttributes()
     }
@@ -290,15 +231,10 @@ class EmulatorGLRenderer(
     }
 
     private fun disableAttributes() {
-        listOf("VertexCoord", "TexCoord", "COLOR").forEach { name ->
+        listOf("VertexCoord", "TexCoord").forEach { name ->
             val location = GLES20.glGetAttribLocation(program, name)
             if (location >= 0) GLES20.glDisableVertexAttribArray(location)
         }
-    }
-
-    private fun setMatrix(name: String, value: FloatArray) {
-        val location = GLES20.glGetUniformLocation(program, name)
-        if (location >= 0) GLES20.glUniformMatrix4fv(location, 1, false, value, 0)
     }
 
     private fun setFloat2(name: String, x: Float, y: Float) {
@@ -317,16 +253,7 @@ class EmulatorGLRenderer(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
     }
 
-    private data class ShaderPreset(val fragmentPath: String, val linear: Boolean)
-
     private companion object {
-        const val TAG = "OneMEmuGL"
-        val IDENTITY_MATRIX = floatArrayOf(
-            1f, 0f, 0f, 0f,
-            0f, 1f, 0f, 0f,
-            0f, 0f, 1f, 0f,
-            0f, 0f, 0f, 1f
-        )
         const val STOCK_VERTEX = """
             attribute vec4 VertexCoord;
             attribute vec4 TexCoord;
@@ -342,6 +269,59 @@ class EmulatorGLRenderer(
             uniform sampler2D Texture;
             void main() {
                 gl_FragColor = texture2D(Texture, vTexCoord);
+            }
+        """
+        const val CUSTOM_FRAGMENT = """
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform sampler2D Texture;
+            uniform vec2 TextureSize;
+            uniform vec2 OutputSize;
+            uniform int Effect;
+
+            vec2 curve(vec2 uv, float amount) {
+                vec2 cc = uv * 2.0 - 1.0;
+                vec2 offset = abs(cc.yx) / vec2(5.0, 3.5);
+                cc += cc * offset * offset * amount;
+                return cc * 0.5 + 0.5;
+            }
+
+            void main() {
+                vec2 uv = vTexCoord;
+                if (Effect == 0 || Effect == 3) {
+                    uv = curve(uv, Effect == 3 ? 1.35 : 1.0);
+                } else if (Effect == 2) {
+                    vec2 grid = max(floor(TextureSize / 3.0), vec2(1.0));
+                    uv = (floor(uv * grid) + 0.5) / grid;
+                }
+                if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+                    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+                    return;
+                }
+
+                vec2 texel = 1.0 / max(TextureSize, vec2(1.0));
+                vec3 color = texture2D(Texture, uv).rgb;
+                if (Effect == 0 || Effect == 3) {
+                    vec3 glow = (
+                        texture2D(Texture, uv + vec2(texel.x, 0.0)).rgb +
+                        texture2D(Texture, uv - vec2(texel.x, 0.0)).rgb +
+                        texture2D(Texture, uv + vec2(0.0, texel.y)).rgb +
+                        texture2D(Texture, uv - vec2(0.0, texel.y)).rgb
+                    ) * 0.25;
+                    color = mix(color, glow, 0.16);
+                    float scanline = 0.90 + 0.10 * sin(uv.y * OutputSize.y * 3.14159265);
+                    float mask = 0.95 + 0.05 * sin(uv.x * OutputSize.x * 9.42477796);
+                    color *= scanline * mask;
+                    vec2 vignette = uv * (1.0 - uv.yx);
+                    color *= pow(max(vignette.x * vignette.y, 0.0), 0.08);
+                    color = pow(max(color, vec3(0.0)), vec3(0.96));
+                } else if (Effect == 1) {
+                    float scanline = 0.78 + 0.22 * sin(uv.y * OutputSize.y * 3.14159265);
+                    color *= scanline;
+                    vec2 vignette = uv * (1.0 - uv.yx);
+                    color *= pow(max(vignette.x * vignette.y, 0.0), 0.06);
+                }
+                gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
             }
         """
 
