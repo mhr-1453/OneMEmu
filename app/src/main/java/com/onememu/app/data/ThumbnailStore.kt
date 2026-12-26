@@ -123,7 +123,7 @@ object ThumbnailStore {
             game.title.replace(" ", "_"),
             shortName.replace(" ", "_")
         ).distinct().filter { it.isNotBlank() }
-        return names.flatMap { name ->
+        return names.map { name ->
             val fileName = sanitize(name) + ".png"
             "$BASE_URL${encode(system)}/Named_Boxarts/${encode(fileName)}"
         }
