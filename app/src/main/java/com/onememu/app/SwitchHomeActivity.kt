@@ -12,7 +12,7 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
+import android.provider.Settings as AndroidSettings
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Toast
@@ -187,7 +187,7 @@ class SwitchHomeActivity : ComponentActivity() {
             RoundButton(
                 "Controllers",
                 Glyph.CONTROLLERS,
-                Launch.Action(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),
+                Launch.Action(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS)),
             ),
             RoundButton(
                 "System Settings",
