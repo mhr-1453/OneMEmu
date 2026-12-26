@@ -24,7 +24,7 @@ private val OneMEmuColors = darkColorScheme(
 
 private val OneMEmuSwitchColors = darkColorScheme(
     primary = Color(0xFFE60012),
-    onPrimary = Color.WHITE,
+    onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFF7A0010),
     onPrimaryContainer = Color(0xFFFFD9DE),
     secondary = Color(0xFF00A8E8),
