@@ -22,10 +22,14 @@
 #include <jni.h>
 #include <dlfcn.h>
 #include <android/log.h>
+#include <signal.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <atomic>
 #include <chrono>
 #include <cstdarg>
+#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -104,6 +108,8 @@ std::string g_save_dir;
 std::string g_rom_path;
 std::vector<uint8_t> g_rom_data;
 std::string g_last_error;
+std::string g_crash_report_path;
+bool g_crash_handler_installed = false;
 
 std::mutex g_state_mutex;
 std::atomic<bool> g_running{false};
@@ -160,6 +166,49 @@ void set_error(const char *fmt, ...) {
     va_end(ap);
     g_last_error = buffer;
     ALOGE("%s", buffer);
+}
+
+void crash_handler(int sig, siginfo_t *info, void *) {
+    void *address_ptr = info ? info->si_addr : nullptr;
+    uintptr_t address = reinterpret_cast<uintptr_t>(address_ptr);
+    uint32_t hash = 2166136261u;
+    hash = (hash ^ static_cast<uint32_t>(sig)) * 16777619u;
+    for (size_t i = 0; i < sizeof(address); ++i) {
+        hash = (hash ^ static_cast<uint32_t>((address >> (i * 8)) & 0xffu)) * 16777619u;
+    }
+    char report[1024];
+    int length = snprintf(
+        report, sizeof(report),
+        "error_code: ONEMEMU-NATIVE-SIG%d-%08X\nsignal: %d\naddress: %p\n",
+        sig, static_cast<unsigned>(hash), sig, address_ptr);
+    if (length > 0 && !g_crash_report_path.empty()) {
+        size_t size = static_cast<size_t>(length);
+        if (size > sizeof(report)) size = sizeof(report);
+        int fd = open(g_crash_report_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (fd >= 0) {
+            write(fd, report, size);
+            close(fd);
+        }
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
+    _exit(128 + sig);
+}
+
+void install_crash_handler() {
+    if (g_crash_handler_installed) return;
+    struct sigaction action {};
+    action.sa_sigaction = crash_handler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_SIGINFO;
+    sigaction(SIGSEGV, &action, nullptr);
+    sigaction(SIGABRT, &action, nullptr);
+#ifdef SIGBUS
+    sigaction(SIGBUS, &action, nullptr);
+#endif
+    sigaction(SIGFPE, &action, nullptr);
+    sigaction(SIGILL, &action, nullptr);
+    g_crash_handler_installed = true;
 }
 
 std::string jstring_to_std(JNIEnv *env, jstring value) {
@@ -860,6 +909,13 @@ Java_com_onememu_app_core_OnememuNative_nativeSetJoypad(JNIEnv * /*env*/,
                                                         jint port, jint mask) {
     if (port < 0 || port >= kMaxPorts) return;
     g_joypad[port].store(static_cast<uint32_t>(mask), std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_onememu_app_core_OnememuNative_nativeSetCrashReportPath(
+    JNIEnv *env, jobject /*thiz*/, jstring path) {
+    g_crash_report_path = jstring_to_std(env, path);
+    install_crash_handler();
 }
 
 extern "C" JNIEXPORT jstring JNICALL

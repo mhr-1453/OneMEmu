@@ -1,6 +1,8 @@
 package com.onememu.app
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -13,7 +15,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
-import android.util.Log
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -49,7 +50,7 @@ class EmulatorActivity : AppCompatActivity() {
         const val EXTRA_ROM_PATH = "rom_path"
 
         /** Last unexpected crash is written here so the user can report it. */
-        const val CRASH_LOG_NAME = "last_crash.txt"
+        const val CRASH_LOG_NAME = CrashReport.FILE_NAME
     }
 
     private lateinit var rootView: FrameLayout
@@ -150,6 +151,8 @@ class EmulatorActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashLogger()
+        val reportDir = getExternalFilesDir(null) ?: filesDir
+        OnememuNative.nativeSetCrashReportPath(File(reportDir, CRASH_LOG_NAME).absolutePath)
         romPath = intent.getStringExtra(EXTRA_ROM_PATH) ?: ""
         if (romPath.isEmpty()) {
             finish()
@@ -158,20 +161,16 @@ class EmulatorActivity : AppCompatActivity() {
         applySettings()
         buildUi()
         goImmersive()
+        showStoredCrashReport()
     }
 
     /** Writes any uncaught exception to last_crash.txt before the process dies. */
     private fun installCrashLogger() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try {
-                val dir = getExternalFilesDir(null) ?: filesDir
-                File(dir, CRASH_LOG_NAME).writeText(
-                    "thread: ${thread.name}\n" +
-                        Log.getStackTraceString(throwable)
-                )
-            } catch (_: Exception) {
-            }
+            val message = "${thread.name}: ${throwable.javaClass.name}: ${throwable.message ?: "bilinmeyen hata"}"
+            val code = CrashReport.code(message, throwable)
+            CrashReport.write(this, code, message, throwable)
             previous?.uncaughtException(thread, throwable)
         }
     }
@@ -508,15 +507,56 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun showFatalError(message: String) {
+        val code = CrashReport.code(message)
         mainHandler.post {
-            if (isFinishing) return@post
-            AlertDialog.Builder(this)
-                .setTitle("Hata")
-                .setMessage(message)
-                .setCancelable(false)
-                .setPositiveButton("Tamam") { _, _ -> finish() }
-                .show()
+            if (isFinishing || isDestroyed) return@post
+            showErrorDialog("Hata", message, code, true)
         }
+    }
+
+    private fun showStoredCrashReport() {
+        val file = File(getExternalFilesDir(null) ?: filesDir, CRASH_LOG_NAME)
+        if (!file.exists() || file.length() == 0L) return
+        val report = try {
+            file.readText()
+        } catch (_: Exception) {
+            file.delete()
+            return
+        }
+        file.delete()
+        val code = report.lineSequence()
+            .firstOrNull { it.startsWith("error_code: ") }
+            ?.removePrefix("error_code: ")
+            ?: CrashReport.code(report)
+        val message = report.lineSequence()
+            .filterNot { it.startsWith("error_code: ") }
+            .joinToString("\n")
+            .ifBlank { report }
+        mainHandler.post {
+            if (isFinishing || isDestroyed) return@post
+            showErrorDialog("Önceki hata", message, code, false)
+        }
+    }
+
+    private fun showErrorDialog(title: String, message: String, code: String, finishOnClose: Boolean) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("$message\n\nHata kodu: $code")
+            .setCancelable(false)
+            .setPositiveButton("Kopyala") { _, _ ->
+                val clipboard = getSystemService(ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(
+                    ClipData.newPlainText(
+                        "OneMEmu hata raporu",
+                        "Hata kodu: $code\n$message"
+                    )
+                )
+                toast("Hata raporu kopyalandı")
+            }
+            .setNegativeButton("Kapat") { _, _ ->
+                if (finishOnClose) finish()
+            }
+            .show()
     }
 
     private fun goImmersive() {

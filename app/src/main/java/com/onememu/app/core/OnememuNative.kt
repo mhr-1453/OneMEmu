@@ -60,6 +60,8 @@ object OnememuNative {
     /** Human readable reason of the last failed load, or null. */
     external fun nativeLastError(): String?
 
+    external fun nativeSetCrashReportPath(path: String)
+
     external fun nativeSerializeState(): ByteArray?
     external fun nativeUnserializeState(data: ByteArray): Boolean
     external fun nativeSaveSram(): ByteArray?
