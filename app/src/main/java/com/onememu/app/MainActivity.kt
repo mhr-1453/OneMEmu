@@ -30,12 +30,14 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.onememu.app.data.GameEntry
 import com.onememu.app.data.GameLibrary
 import com.onememu.app.ui.OneMEmuTheme
+import com.onememu.app.ui.SettingsActivity
 
 class MainActivity : ComponentActivity() {
 
@@ -85,14 +88,21 @@ private fun LibraryScreen() {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("OneMEmu", fontWeight = FontWeight.Bold) }
+                title = { Text("OneMEmu", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = {
+                        context.startActivity(Intent(context, SettingsActivity::class.java))
+                    }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Ayarlar")
+                    }
+                }
             )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { picker.launch(null) },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add games") }
+                text = { Text("Oyun ekle") }
             )
         }
     ) { padding ->
@@ -106,15 +116,15 @@ private fun LibraryScreen() {
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    "Your game library is empty",
+                    "Oyun kütüphanen boş",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Tap Add games and pick the folder that contains your ROM " +
-                        "files (.nes, .sfc, .smc, .gb, .gbc, .gba, or .zip archives). " +
-                        "They are copied into the app so no storage permission is needed.",
+                    "\"Oyun ekle\"ye bas ve ROM dosyalarının bulunduğu klasörü seç " +
+                        "(.nes, .sfc, .smc, .gb, .gbc, .gba veya .zip). " +
+                        "Dosyalar uygulamaya kopyalanır, depolama izni gerekmez.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp
                 )
@@ -148,18 +158,18 @@ private fun LibraryScreen() {
     pendingRemove?.let { game ->
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
-            title = { Text("Remove game?") },
-            text = { Text("Remove ${game.title} from the library? The copied ROM file will be deleted.") },
+            title = { Text("Oyun kaldırılsın mı?") },
+            text = { Text("${game.title} kütüphaneden kaldırılsın mı? Kopyalanan ROM dosyası da silinir.") },
             confirmButton = {
                 TextButton(onClick = {
                     GameLibrary.remove(context, game)
                     pendingRemove = null
                     games.clear()
                     games.addAll(GameLibrary.load(context))
-                }) { Text("Remove") }
+                }) { Text("Kaldır") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRemove = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingRemove = null }) { Text("İptal") }
             }
         )
     }
