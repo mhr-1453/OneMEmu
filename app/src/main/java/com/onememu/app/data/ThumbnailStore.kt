@@ -3,7 +3,7 @@ package com.onememu.app.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
+import java.net.URLEncoder
 import android.util.LruCache
 import java.io.File
 import java.net.HttpURLConnection
@@ -125,9 +125,12 @@ object ThumbnailStore {
         ).distinct().filter { it.isNotBlank() }
         return names.flatMap { name ->
             val fileName = sanitize(name) + ".png"
-            "$BASE_URL${Uri.encode(system)}/Named_Boxarts/${Uri.encode(fileName)}"
+            "$BASE_URL${encode(system)}/Named_Boxarts/${encode(fileName)}"
         }
     }
+
+    private fun encode(value: String): String =
+        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private fun sanitize(name: String): String = name.map {
         if (it in "&*/:<>?\\|") '_' else it
