@@ -197,7 +197,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 Text(
-                    "OneMEmu skinini seç; NES, GB, GBC ve GBA için konsol tasarımları kullanılır.",
+                    "OneMEmu skinini seç; NES, SNES, GB, GBC ve GBA için konsol tasarımları kullanılır.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )

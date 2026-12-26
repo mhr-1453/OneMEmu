@@ -166,11 +166,13 @@ internal class OneMEmuSkinRenderer(context: Context) {
 
     private companion object {
         const val BTN_B = 0
+        const val BTN_Y = 1
         const val BTN_SELECT = 2
         const val BTN_START = 3
         const val BTN_UP = 4
         const val BTN_RIGHT = 7
         const val BTN_A = 8
+        const val BTN_X = 9
         const val BTN_L = 10
         const val BTN_R = 11
 
@@ -194,6 +196,28 @@ internal class OneMEmuSkinRenderer(context: Context) {
         ) = SkinSpec(asset, width, height, background, screen, dpad, regions)
 
         val specs = listOf(
+            spec(
+                "skins/onememu/snes_portrait.png", 576, 1024,
+                Color.rgb(216, 216, 220),
+                box(23, 45, 553, 532), circle(-1, 134, 747, 84),
+                listOf(
+                    circle(BTN_X, 432, 680, 42), circle(BTN_Y, 366, 747, 42),
+                    circle(BTN_A, 499, 747, 42), circle(BTN_B, 432, 814, 42),
+                    rect(BTN_SELECT, 192, 931, 261, 979), rect(BTN_START, 315, 932, 384, 979),
+                    rect(BTN_L, 30, 566, 195, 608), rect(BTN_R, 382, 566, 547, 608)
+                )
+            ),
+            spec(
+                "skins/onememu/snes_landscape.png", 1024, 576,
+                Color.rgb(216, 216, 220),
+                box(258, 26, 767, 425), circle(-1, 126, 288, 82),
+                listOf(
+                    circle(BTN_X, 899, 222, 42), circle(BTN_Y, 833, 289, 42),
+                    circle(BTN_A, 966, 288, 42), circle(BTN_B, 899, 355, 42),
+                    rect(BTN_SELECT, 416, 494, 485, 541), rect(BTN_START, 539, 494, 608, 541),
+                    rect(BTN_L, 25, 35, 199, 74), rect(BTN_R, 825, 35, 999, 74)
+                )
+            ),
             spec(
                 "skins/onememu/nes_portrait.png", 576, 1024,
                 Color.rgb(212, 212, 206),
