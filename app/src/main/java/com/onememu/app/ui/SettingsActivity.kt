@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onememu.app.CrashReportDialog
 import com.onememu.app.data.GamepadSkin
 import com.onememu.app.data.Settings
 
@@ -49,6 +50,7 @@ class SettingsActivity : ComponentActivity() {
                 SettingsScreen(onBack = { finish() })
             }
         }
+        CrashReportDialog.showStored(this)
     }
 }
 

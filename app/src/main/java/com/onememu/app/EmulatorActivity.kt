@@ -48,9 +48,6 @@ class EmulatorActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_ROM_PATH = "rom_path"
-
-        /** Last unexpected crash is written here so the user can report it. */
-        const val CRASH_LOG_NAME = CrashReport.FILE_NAME
     }
 
     private lateinit var rootView: FrameLayout
@@ -150,9 +147,6 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        installCrashLogger()
-        val reportDir = getExternalFilesDir(null) ?: filesDir
-        OnememuNative.nativeSetCrashReportPath(File(reportDir, CRASH_LOG_NAME).absolutePath)
         romPath = intent.getStringExtra(EXTRA_ROM_PATH) ?: ""
         if (romPath.isEmpty()) {
             finish()
@@ -161,18 +155,7 @@ class EmulatorActivity : AppCompatActivity() {
         applySettings()
         buildUi()
         goImmersive()
-        showStoredCrashReport()
-    }
-
-    /** Writes any uncaught exception to last_crash.txt before the process dies. */
-    private fun installCrashLogger() {
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            val message = "${thread.name}: ${throwable.javaClass.name}: ${throwable.message ?: "bilinmeyen hata"}"
-            val code = CrashReport.code(message, throwable)
-            CrashReport.write(this, code, message, throwable)
-            previous?.uncaughtException(thread, throwable)
-        }
+        CrashReportDialog.showStored(this)
     }
 
     private fun applySettings() {
@@ -511,30 +494,6 @@ class EmulatorActivity : AppCompatActivity() {
         mainHandler.post {
             if (isFinishing || isDestroyed) return@post
             showErrorDialog("Hata", message, code, true)
-        }
-    }
-
-    private fun showStoredCrashReport() {
-        val file = File(getExternalFilesDir(null) ?: filesDir, CRASH_LOG_NAME)
-        if (!file.exists() || file.length() == 0L) return
-        val report = try {
-            file.readText()
-        } catch (_: Exception) {
-            file.delete()
-            return
-        }
-        file.delete()
-        val code = report.lineSequence()
-            .firstOrNull { it.startsWith("error_code: ") }
-            ?.removePrefix("error_code: ")
-            ?: CrashReport.code(report)
-        val message = report.lineSequence()
-            .filterNot { it.startsWith("error_code: ") }
-            .joinToString("\n")
-            .ifBlank { report }
-        mainHandler.post {
-            if (isFinishing || isDestroyed) return@post
-            showErrorDialog("Önceki hata", message, code, false)
         }
     }
 

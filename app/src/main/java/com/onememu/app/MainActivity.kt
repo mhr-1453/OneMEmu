@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
                 MainTabsScreen()
             }
         }
+        CrashReportDialog.showStored(this)
     }
 }
 
