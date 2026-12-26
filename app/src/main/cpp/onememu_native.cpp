@@ -13,7 +13,7 @@
 // The Kotlin callback object must expose:
 //   onVideoFrame(ByteBuffer, int, int)   -> (Ljava/nio/ByteBuffer;II)V
 //   onAudio(ByteBuffer, int)             -> (Ljava/nio/ByteBuffer;I)V
-//   onAvInfo(double, double, double, int, int) -> (DDII)V
+//   onAvInfo(double, double, double, int, int) -> (DDDII)V
 //   onCoreError(String)                  -> (Ljava/lang/String;)V
 //
 // Cores are downloaded in CI (scripts/fetch-cores.sh) and are loaded with
@@ -595,7 +595,6 @@ void unload_core_locked(JNIEnv *env) {
     g_fast_forward.store(false);
     g_frame_skip.store(0);
     g_audio_ok = true;
-    g_last_error.clear();
     g_rom_data.clear();
     for (int i = 0; i < kMaxPorts; ++i) g_joypad[i].store(0);
 }
@@ -693,6 +692,7 @@ Java_com_onememu_app_core_OnememuNative_nativeLoadGame(
     jbyteArray rom_data, jstring system_dir, jstring save_dir) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     unload_core_locked(env);
+    g_last_error.clear();
 
     g_system_dir = jstring_to_std(env, system_dir);
     g_save_dir = jstring_to_std(env, save_dir);
@@ -833,9 +833,13 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
 
     jclass cls = env->GetObjectClass(callbacks);
     g_mid_video = env->GetMethodID(cls, "onVideoFrame", "(Ljava/nio/ByteBuffer;II)V");
+    clear_exception(env);
     g_mid_audio = env->GetMethodID(cls, "onAudio", "(Ljava/nio/ByteBuffer;I)V");
-    g_mid_avinfo = env->GetMethodID(cls, "onAvInfo", "(DDII)V");
+    clear_exception(env);
+    g_mid_avinfo = env->GetMethodID(cls, "onAvInfo", "(DDDII)V");
+    clear_exception(env);
     g_mid_error = env->GetMethodID(cls, "onCoreError", "(Ljava/lang/String;)V");
+    clear_exception(env);
     env->DeleteLocalRef(cls);
     if (!g_mid_video || !g_mid_audio || !g_mid_avinfo || !g_mid_error) {
         ALOGE("failed to resolve callback methods");
