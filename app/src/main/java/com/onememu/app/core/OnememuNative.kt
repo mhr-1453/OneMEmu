@@ -51,6 +51,15 @@ object OnememuNative {
     /** Joypad state as a bitmask of RETRO_DEVICE_ID_JOYPAD_* bits. */
     external fun nativeSetJoypad(port: Int, mask: Int)
 
+    /** Runs the emulation loop without frame pacing (turbo mode). */
+    external fun nativeSetFastForward(enabled: Boolean)
+
+    /** Presents only every (skip + 1)th frame. 0 disables frame skipping. */
+    external fun nativeSetFrameSkip(skip: Int)
+
+    /** Human readable reason of the last failed load, or null. */
+    external fun nativeLastError(): String?
+
     external fun nativeSerializeState(): ByteArray?
     external fun nativeUnserializeState(data: ByteArray): Boolean
     external fun nativeSaveSram(): ByteArray?
