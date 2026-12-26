@@ -286,31 +286,6 @@ class HomeView(
     }
 
     private fun drawStatus(c: Canvas) {
-        // Avatar: the phone's owner, as an initial on a coloured disc
-        val acx = X(Metrics.AVATAR_X); val acy = T(Metrics.AVATAR_Y); val ar = Metrics.AVATAR_D / 2 * s
-        fill.color = if (pal.dark) 0xFF1E1F1D.toInt() else 0xFFD5D5D5.toInt()
-        c.drawCircle(acx, acy, ar, fill)
-        fill.color = AVATAR_COLOR
-        c.drawCircle(acx, acy, ar - Metrics.AVATAR_RING * s, fill)
-        text.typeface = medium; text.textSize = ar * 1.0f; text.color = 0xFFFFFFFF.toInt(); text.textAlign = Paint.Align.CENTER
-        c.drawText(userName.take(1).uppercase(), acx, acy + text.textSize * 0.36f, text)
-        if (zone == ZONE_USER && all0()) {
-            stroke.color = pulseColor(); stroke.strokeWidth = Metrics.RING_STROKE * s
-            c.drawCircle(acx, acy, ar + (5 + Metrics.RING_STROKE / 2) * s, stroke)
-            text.typeface = regular; text.textSize = sp(Metrics.BTN_LABEL_SIZE, 12f); text.color = pal.title; text.textAlign = Paint.Align.LEFT
-            c.drawText("$userName's Page", X(Metrics.AVATAR_X - Metrics.AVATAR_D / 2), T(Metrics.PAGE_LABEL_Y), text)
-        }
-        val secondX = X(Metrics.AVATAR_X + Metrics.AVATAR_PITCH)
-        fill.color = if (pal.dark) 0xFF1E1F1D.toInt() else 0xFFD5D5D5.toInt()
-        c.drawCircle(secondX, acy, ar, fill)
-        fill.color = 0xFF2E86C1.toInt()
-        c.drawCircle(secondX, acy, ar - Metrics.AVATAR_RING * s, fill)
-        text.typeface = medium
-        text.textSize = ar
-        text.color = 0xFFFFFFFF.toInt()
-        text.textAlign = Paint.Align.CENTER
-        c.drawText("2", secondX, acy + text.textSize * 0.36f, text)
-
         // Right to left: battery, percentage, Wi-Fi, clock
         var x = XR(Metrics.STATUS_RIGHT)
         val base = T(Metrics.STATUS_BASELINE)
@@ -706,8 +681,6 @@ class HomeView(
             return out
         }
         val ar = Metrics.AVATAR_D / 2 * s
-        out += VirtualA11y.Item(ID_USER, "$userName's Page", RectF(X(Metrics.AVATAR_X) - ar, T(Metrics.AVATAR_Y) - ar, X(Metrics.AVATAR_X) + ar, T(Metrics.AVATAR_Y) + ar),
-            click = { zone = ZONE_USER; confirm() }, selected = zone == ZONE_USER)
         out += VirtualA11y.Item(ID_STATUS, "${timeText()}${batteryText()}${if (wifi) ", online" else ", offline"}",
             RectF(XR(Metrics.STATUS_RIGHT - 520), T(Metrics.AVATAR_Y) - ar, XR(Metrics.STATUS_RIGHT), T(Metrics.AVATAR_Y) + ar))
         val n = row.size
@@ -886,9 +859,6 @@ class HomeView(
                 zone = ZONE_BUTTONS; btnSel = b; confirm(); return
             }
         }
-        if (abs(x - X(Metrics.AVATAR_X)) < Metrics.AVATAR_D * s && abs(y - T(Metrics.AVATAR_Y)) < Metrics.AVATAR_D * s) {
-            zone = ZONE_USER; confirm()
-        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
@@ -943,7 +913,7 @@ class HomeView(
                 else -> bumped(dx, dy)
             }
             ZONE_ROW -> when {
-                dy < 0 -> { zone = ZONE_USER; moved() }
+                dy < 0 -> bumped(dx, dy)
                 dy > 0 -> {
                     if (buttons.isEmpty()) { bumped(0, 1); return }
                     // Land on the button nearest the selection's screen position

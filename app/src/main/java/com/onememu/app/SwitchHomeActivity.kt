@@ -87,11 +87,9 @@ class SwitchHomeActivity : ComponentActivity() {
             optionsFor = ::optionsFor,
             renderArt = ::renderArt,
         )
-        home.userName = "User"
-        home.userLaunch = Launch.Action(Intent(this, SettingsActivity::class.java))
         setContentView(home)
         CrashReportDialog.showStored(this)
-        hideStatusBar()
+        hideSystemBars()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         runCatching { connectivity.registerDefaultNetworkCallback(wifiCallback) }
         runCatching { setWifi() }
@@ -105,11 +103,13 @@ class SwitchHomeActivity : ComponentActivity() {
             openMain()
             return
         }
+        hideSystemBars()
         if (::home.isInitialized) home.resume()
     }
 
     override fun onPause() {
         if (::home.isInitialized) home.pause()
+        showSystemBars()
         super.onPause()
     }
 
@@ -133,11 +133,24 @@ class SwitchHomeActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun hideStatusBar() {
+    private fun hideSystemBars() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.hide(WindowInsets.Type.statusBars())
+            window.insetsController?.hide(
+                WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
+            )
         } else {
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun showSystemBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.show(WindowInsets.Type.systemBars())
+        } else {
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         }
     }
 
@@ -163,40 +176,26 @@ class SwitchHomeActivity : ComponentActivity() {
         }
     }
 
-    private fun buttons(): List<RoundButton> {
-        val online = packageManager.getLaunchIntentForPackage(PLAY_GAMES)
-        return listOfNotNull(
-            online?.let {
-                RoundButton("Online", Glyph.ONLINE, Launch.Action(it), solid = true)
-            },
-            RoundButton("News", Glyph.NEWS, Launch.Notifications),
-            RoundButton(
-                "Shop",
-                Glyph.SHOP,
-                Launch.Action(
-                    Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MARKET)
-                ),
+    private fun buttons(): List<RoundButton> = listOf(
+        RoundButton(
+            "Album",
+            Glyph.ALBUM,
+            Launch.Action(
+                Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY)
             ),
-            RoundButton(
-                "Album",
-                Glyph.ALBUM,
-                Launch.Action(
-                    Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY)
-                ),
-            ),
-            RoundButton(
-                "Controllers",
-                Glyph.CONTROLLERS,
-                Launch.Action(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS)),
-            ),
-            RoundButton(
-                "System Settings",
-                Glyph.SETTINGS,
-                Launch.Action(Intent(this, SettingsActivity::class.java)),
-            ),
-            RoundButton("Sleep Mode", Glyph.POWER, Launch.Power),
-        )
-    }
+        ),
+        RoundButton(
+            "Controllers",
+            Glyph.CONTROLLERS,
+            Launch.Action(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS)),
+        ),
+        RoundButton(
+            "System Settings",
+            Glyph.SETTINGS,
+            Launch.Action(Intent(this, SettingsActivity::class.java)),
+        ),
+        RoundButton("Sleep Mode", Glyph.POWER, Launch.Power),
+    )
 
     private fun onLaunch(launch: Launch, tile: Tile?) {
         try {
@@ -280,9 +279,5 @@ class SwitchHomeActivity : ComponentActivity() {
         }.onFailure {
             Toast.makeText(this, "Bildirimleri açmak için bildirim panelini kaydır", Toast.LENGTH_SHORT).show()
         }
-    }
-
-    private companion object {
-        const val PLAY_GAMES = "com.google.android.play.games"
     }
 }
