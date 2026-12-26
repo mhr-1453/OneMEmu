@@ -17,8 +17,8 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * Delta-inspired translucent touch controller: D-pad with diagonal support,
- * colored A/B/X/Y diamond, START/SELECT pills and L/R shoulders.
+ * Console-specific touch controller layouts with diagonal D-pad support,
+ * START/SELECT pills and platform-specific face buttons and shoulders.
  * Reports the libretro joypad bitmask through [onMaskChange].
  */
 class TouchControllerView @JvmOverloads constructor(
@@ -209,8 +209,10 @@ class TouchControllerView @JvmOverloads constructor(
                 FaceButton("Y", BTN_Y, abxyCx - abxyOff, abxyCy, buttonColor("Y", 0xFF54D176.toInt()))
             )
             FaceLayout.NES -> listOf(
-                FaceButton("B", BTN_B, abxyCx - abxyOff * 0.55f, abxyCy + abxyOff * 0.35f, buttonColor("B", 0xFFB8C3D6.toInt())),
-                FaceButton("A", BTN_A, abxyCx + abxyOff * 0.55f, abxyCy - abxyOff * 0.35f, buttonColor("A", 0xFFE4573C.toInt()))
+                FaceButton("A", BTN_A, abxyCx + abxyOff, abxyCy, buttonColor("A", 0xFFE4573C.toInt())),
+                FaceButton("B", BTN_B, abxyCx, abxyCy + abxyOff, buttonColor("B", 0xFFF2F4FA.toInt())),
+                FaceButton("X", BTN_X, abxyCx, abxyCy - abxyOff, buttonColor("X", 0xFFFFC93C.toInt())),
+                FaceButton("Y", BTN_Y, abxyCx - abxyOff, abxyCy, buttonColor("Y", 0xFFB8C3D6.toInt()))
             )
             FaceLayout.GAMEBOY -> listOf(
                 FaceButton("B", BTN_B, abxyCx - abxyOff * 0.45f, abxyCy + abxyOff * 0.45f, buttonColor("B", 0xFF35B5AC.toInt())),
@@ -240,7 +242,12 @@ class TouchControllerView @JvmOverloads constructor(
     private fun buttonColor(label: String, fallback: Int): Int {
         if (!automaticSkin) return fallback
         return when (platform) {
-            Platform.NES -> if (label == "A") 0xFFE4573C.toInt() else 0xFFB8C3D6.toInt()
+            Platform.NES -> when (label) {
+                "A" -> 0xFFE4573C.toInt()
+                "B" -> 0xFFF2F4FA.toInt()
+                "X" -> 0xFFFFC93C.toInt()
+                else -> 0xFFB8C3D6.toInt()
+            }
             Platform.SNES -> when (label) {
                 "A" -> 0xFF9F8CFF.toInt()
                 "B" -> 0xFFFF5A52.toInt()

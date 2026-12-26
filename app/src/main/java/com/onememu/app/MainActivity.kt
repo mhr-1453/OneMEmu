@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -68,10 +69,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.onememu.app.R
 import com.onememu.app.data.GameEntry
 import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.Platform
@@ -411,6 +414,8 @@ private fun SystemsTab(
 ) {
     val snapshot = games
     val counts = remember(snapshot) { snapshot.groupingBy { it.platform }.eachCount() }
+    val availablePlatforms = listOf(Platform.NES, Platform.SNES, Platform.GB, Platform.GBC, Platform.GBA)
+        .filter { (counts[it] ?: 0) > 0 }
     if (selected == null) {
         Column(
             modifier = Modifier
@@ -419,8 +424,15 @@ private fun SystemsTab(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            listOf(Platform.NES, Platform.SNES, Platform.GB, Platform.GBC, Platform.GBA)
-                .forEach { platform ->
+            if (availablePlatforms.isEmpty()) {
+                Text(
+                    "Henüz oyun eklenmemiş.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(8.dp)
+                )
+            }
+            availablePlatforms.forEach { platform ->
                     val count = counts[platform] ?: 0
                     Card(
                         modifier = Modifier
@@ -436,18 +448,17 @@ private fun SystemsTab(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                Modifier
-                                    .background(Color(platform.color), RoundedCornerShape(50))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    platform.label,
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            ConsoleIcon(
+                                platform = platform,
+                                modifier = Modifier.size(38.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                platform.label,
+                                color = Color(platform.color),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                             Spacer(Modifier.weight(1f))
                             Text(
                                 if (count == 1) "1 oyun" else "$count oyun",
@@ -483,6 +494,22 @@ private fun SystemsTab(
             }
         }
     }
+}
+
+@Composable
+private fun ConsoleIcon(platform: Platform, modifier: Modifier = Modifier) {
+    val icon = when (platform) {
+        Platform.NES -> R.drawable.ic_console_nes
+        Platform.SNES -> R.drawable.ic_console_snes
+        Platform.GB -> R.drawable.ic_console_gb
+        Platform.GBC -> R.drawable.ic_console_gbc
+        Platform.GBA -> R.drawable.ic_console_gba
+    }
+    Image(
+        painter = painterResource(icon),
+        contentDescription = platform.label,
+        modifier = modifier
+    )
 }
 
 @Composable
