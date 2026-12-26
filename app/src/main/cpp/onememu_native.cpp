@@ -521,10 +521,8 @@ void resume_core() {
 }
 
 void unload_core_locked(JNIEnv *env) {
-    if (g_running.load()) {
-        g_running.store(false);
-        if (g_thread.joinable()) g_thread.join();
-    }
+    g_running.store(false);
+    if (g_thread.joinable()) g_thread.join();
     if (g_loaded) {
         if (fn_unload_game) fn_unload_game();
         if (fn_deinit) fn_deinit();
@@ -821,6 +819,7 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
         return JNI_FALSE;
     }
     if (g_running.load()) return JNI_TRUE;
+    if (g_thread.joinable()) g_thread.join();
 
     if (g_bridge_obj) {
         env->DeleteGlobalRef(g_bridge_obj);
@@ -865,7 +864,6 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_onememu_app_core_OnememuNative_nativeStopGame(JNIEnv * /*env*/,
                                                        jobject /*thiz*/) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    if (!g_running.load()) return;
     g_running.store(false);
     if (g_thread.joinable()) g_thread.join();
 }
