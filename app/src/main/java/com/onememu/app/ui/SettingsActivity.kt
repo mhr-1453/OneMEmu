@@ -179,21 +179,25 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GamepadSkin.entries.forEach { skin ->
-                        FilterChip(
-                            shape = RoundedCornerShape(20.dp),
-                            selected = gamepadSkin == skin,
-                            onClick = {
-                                gamepadSkin = skin
-                                Settings.setGamepadSkin(context, skin)
-                            },
-                            label = { Text(skin.label) }
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GamepadSkin.entries.chunked(2).forEach { skins ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            skins.forEach { skin ->
+                                FilterChip(
+                                    shape = RoundedCornerShape(20.dp),
+                                    selected = gamepadSkin == skin,
+                                    onClick = {
+                                        gamepadSkin = skin
+                                        Settings.setGamepadSkin(context, skin)
+                                    },
+                                    label = { Text(skin.label) }
+                                )
+                            }
+                        }
                     }
                 }
                 Text(
-                    "Delta emulator tarzında; NES, SNES, GB, GBC ve GBA için otomatik konsol skinleri.",
+                    "OneMEmu skinini seç; NES, GB, GBC ve GBA için konsol tasarımları kullanılır.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )

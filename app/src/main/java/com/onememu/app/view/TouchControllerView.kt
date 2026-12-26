@@ -63,6 +63,15 @@ class TouchControllerView @JvmOverloads constructor(
             }
         }
 
+    private val oneMEmuRenderer = OneMEmuSkinRenderer(context)
+
+    fun currentScreenRect(): RectF? =
+        if (skin == GamepadSkin.ONEMEMU && oneMEmuRenderer.isActive) {
+            oneMEmuRenderer.screenRect?.let { RectF(it) }
+        } else {
+            null
+        }
+
     private enum class FaceLayout { DIAMOND, NES, GAMEBOY, GBC, GBA }
 
     private data class FaceButton(
@@ -78,7 +87,8 @@ class TouchControllerView @JvmOverloads constructor(
     private var viewHeight = 0
 
     private val automaticSkin: Boolean
-        get() = skin == GamepadSkin.AUTO
+        get() = skin == GamepadSkin.AUTO ||
+            (skin == GamepadSkin.ONEMEMU && !oneMEmuRenderer.isActive)
 
     private val faceLayout: FaceLayout
         get() = when {
@@ -97,6 +107,7 @@ class TouchControllerView @JvmOverloads constructor(
         get() = when (skin) {
             GamepadSkin.NEON -> true
             GamepadSkin.CLASSIC -> false
+            GamepadSkin.ONEMEMU -> automaticSkin
             GamepadSkin.AUTO -> platform == null || platform == Platform.SNES || platform == Platform.GBA
         }
 
@@ -169,6 +180,24 @@ class TouchControllerView @JvmOverloads constructor(
 
     private fun updateLayout() {
         if (viewWidth <= 0 || viewHeight <= 0) return
+        if (skin == GamepadSkin.ONEMEMU) {
+            val layout = oneMEmuRenderer.update(viewWidth, viewHeight, platform)
+            if (layout != null) {
+                dpadCx = layout.dpadCx
+                dpadCy = layout.dpadCy
+                dpadR = layout.dpadR
+                dpadRegion = Region(true, dpadCx, dpadCy, dpadR * 1.22f, null, IntArray(0))
+                regions = mutableListOf<Region>().apply {
+                    add(dpadRegion)
+                    layout.regions.forEach { region ->
+                        add(Region(region.circle, region.cx, region.cy, region.radius, region.rect, region.ids))
+                    }
+                }
+                return
+            }
+        } else {
+            oneMEmuRenderer.clear()
+        }
         val fw = viewWidth.toFloat()
         val fh = viewHeight.toFloat()
         val u = minOf(fw, fh) / 360f
@@ -268,6 +297,10 @@ class TouchControllerView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (!::regions.isInitialized) return
+        if (skin == GamepadSkin.ONEMEMU && oneMEmuRenderer.isActive) {
+            oneMEmuRenderer.draw(canvas, pressedIds)
+            return
+        }
         if (showShoulders) {
             drawShoulder(canvas, shoulderL, "L", BTN_L)
             drawShoulder(canvas, shoulderR, "R", BTN_R)

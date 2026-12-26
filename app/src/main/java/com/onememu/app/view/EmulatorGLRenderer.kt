@@ -2,6 +2,7 @@ package com.onememu.app.view
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
@@ -31,6 +32,9 @@ class EmulatorGLRenderer(
 
     @Volatile
     var aspectHint: Double = 0.0
+
+    @Volatile
+    var screenRect: RectF? = null
 
     private var surfaceWidth = 0
     private var surfaceHeight = 0
@@ -233,18 +237,27 @@ class EmulatorGLRenderer(
     private fun draw(bitmap: Bitmap) {
         if (surfaceWidth <= 0 || surfaceHeight <= 0) return
         val sourceAspect = if (aspectHint > 0.0) aspectHint.toFloat() else bitmap.width.toFloat() / bitmap.height
-        val surfaceAspect = surfaceWidth.toFloat() / surfaceHeight
+        val target = screenRect?.let { bounds ->
+            val left = bounds.left.coerceIn(0f, surfaceWidth.toFloat())
+            val top = bounds.top.coerceIn(0f, surfaceHeight.toFloat())
+            val right = bounds.right.coerceIn(left, surfaceWidth.toFloat())
+            val bottom = bounds.bottom.coerceIn(top, surfaceHeight.toFloat())
+            if (right > left && bottom > top) RectF(left, top, right, bottom) else null
+        } ?: RectF(0f, 0f, surfaceWidth.toFloat(), surfaceHeight.toFloat())
+        val targetWidth = (target.right - target.left).toInt().coerceAtLeast(1)
+        val targetHeight = (target.bottom - target.top).toInt().coerceAtLeast(1)
+        val targetAspect = target.width() / target.height()
         val viewportWidth: Int
         val viewportHeight: Int
-        if (surfaceAspect > sourceAspect) {
-            viewportHeight = surfaceHeight
-            viewportWidth = (surfaceHeight * sourceAspect).toInt().coerceAtLeast(1)
+        if (targetAspect > sourceAspect) {
+            viewportHeight = targetHeight
+            viewportWidth = (targetHeight * sourceAspect).toInt().coerceAtLeast(1)
         } else {
-            viewportWidth = surfaceWidth
-            viewportHeight = (surfaceWidth / sourceAspect).toInt().coerceAtLeast(1)
+            viewportWidth = targetWidth
+            viewportHeight = (targetWidth / sourceAspect).toInt().coerceAtLeast(1)
         }
-        val viewportX = (surfaceWidth - viewportWidth) / 2
-        val viewportY = (surfaceHeight - viewportHeight) / 2
+        val viewportX = target.left.toInt() + (targetWidth - viewportWidth) / 2
+        val viewportY = surfaceHeight - target.bottom.toInt() + (targetHeight - viewportHeight) / 2
 
         GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)

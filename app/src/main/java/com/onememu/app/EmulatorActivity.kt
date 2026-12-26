@@ -161,6 +161,7 @@ class EmulatorActivity : AppCompatActivity() {
             glRenderer.shader = retroShader
             glRenderer.bilinear = bilinear
             glRenderer.aspectHint = aspectHint
+            glRenderer.screenRect = if (::controller.isInitialized) controller.currentScreenRect() else null
         }
         if (::controller.isInitialized) {
             controller.hapticsEnabled = Settings.haptics(this)
@@ -363,6 +364,7 @@ class EmulatorActivity : AppCompatActivity() {
             glRenderer.aspectHint = aspectHint
             glRenderer.shader = retroShader
             glRenderer.bilinear = bilinear
+            glRenderer.screenRect = if (::controller.isInitialized) controller.currentScreenRect() else null
             surfaceView.queueEvent {
                 glRenderer.setFrame(bmp)
                 surfaceView.requestRender()
