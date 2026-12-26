@@ -273,7 +273,6 @@ bool environment_cb(unsigned cmd, void *data) {
         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
             return false;
         case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
-            *static_cast<bool *>(data) = true;
             return true;
         default:
             return false;
