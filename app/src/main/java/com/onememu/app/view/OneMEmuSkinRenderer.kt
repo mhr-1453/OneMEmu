@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import com.onememu.app.data.Platform
 import kotlin.math.min
 
@@ -34,10 +33,6 @@ internal class OneMEmuSkinRenderer(context: Context) {
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
 
     private var viewWidth = 0
     private var viewHeight = 0
@@ -97,7 +92,6 @@ internal class OneMEmuSkinRenderer(context: Context) {
         val bitmap = currentBitmap ?: return
         drawBackgroundBars(canvas, spec.background)
         canvas.drawBitmap(bitmap, null, destination, bitmapPaint)
-        drawBrand(canvas, spec.brandColor)
 
         val dpad = currentDpad
         if (dpad != null && pressedIds.any { it in BTN_UP..BTN_RIGHT }) {
@@ -123,12 +117,6 @@ internal class OneMEmuSkinRenderer(context: Context) {
         if (destination.right < viewWidth.toFloat()) {
             canvas.drawRect(destination.right, destination.top, viewWidth.toFloat(), destination.bottom, fillPaint)
         }
-    }
-
-    private fun drawBrand(canvas: Canvas, color: Int) {
-        brandPaint.color = color
-        brandPaint.textSize = 24f * scale
-        canvas.drawText("OneMEmu", destination.centerX(), destination.top + 25f * scale, brandPaint)
     }
 
     private fun drawPressed(canvas: Canvas, region: OneMEmuRegion) {
@@ -171,7 +159,6 @@ internal class OneMEmuSkinRenderer(context: Context) {
         val width: Int,
         val height: Int,
         val background: Int,
-        val brandColor: Int,
         val screen: RectF,
         val dpad: OneMEmuRegion,
         val regions: List<OneMEmuRegion>
@@ -201,17 +188,16 @@ internal class OneMEmuSkinRenderer(context: Context) {
             width: Int,
             height: Int,
             background: Int,
-            brandColor: Int,
             screen: RectF,
             dpad: OneMEmuRegion,
             regions: List<OneMEmuRegion>
-        ) = SkinSpec(asset, width, height, background, brandColor, screen, dpad, regions)
+        ) = SkinSpec(asset, width, height, background, screen, dpad, regions)
 
         val specs = listOf(
             spec(
                 "skins/onememu/nes_portrait.png", 576, 1024,
-                Color.rgb(212, 212, 206), Color.rgb(38, 38, 43),
-                box(55, 109, 521, 457), circle(-1, 133, 747, 85),
+                Color.rgb(212, 212, 206),
+                box(23, 45, 553, 532), circle(-1, 133, 747, 85),
                 listOf(
                     circle(BTN_A, 489, 747, 48), circle(BTN_B, 377, 747, 48),
                     rect(BTN_SELECT, 180, 941, 275, 969), rect(BTN_START, 302, 941, 397, 968)
@@ -219,8 +205,8 @@ internal class OneMEmuSkinRenderer(context: Context) {
             ),
             spec(
                 "skins/onememu/nes_landscape.png", 1024, 576,
-                Color.rgb(212, 212, 206), Color.rgb(38, 38, 43),
-                box(301, 66, 724, 383), circle(-1, 126, 288, 82),
+                Color.rgb(212, 212, 206),
+                box(258, 26, 767, 425), circle(-1, 126, 288, 82),
                 listOf(
                     circle(BTN_A, 955, 289, 48), circle(BTN_B, 843, 289, 48),
                     rect(BTN_SELECT, 404, 504, 499, 531), rect(BTN_START, 526, 505, 621, 531)
@@ -228,8 +214,8 @@ internal class OneMEmuSkinRenderer(context: Context) {
             ),
             spec(
                 "skins/onememu/gb_portrait.png", 576, 1024,
-                Color.rgb(222, 222, 214), Color.rgb(38, 38, 43),
-                box(61, 103, 516, 484), circle(-1, 134, 747, 84),
+                Color.rgb(222, 222, 214),
+                box(26, 39, 551, 559), circle(-1, 134, 747, 84),
                 listOf(
                     circle(BTN_A, 483, 723, 48), circle(BTN_B, 381, 771, 48),
                     rect(BTN_SELECT, 187, 936, 267, 963), rect(BTN_START, 309, 936, 390, 964)
@@ -237,8 +223,8 @@ internal class OneMEmuSkinRenderer(context: Context) {
             ),
             spec(
                 "skins/onememu/gb_landscape.png", 1024, 576,
-                Color.rgb(222, 222, 214), Color.rgb(38, 38, 43),
-                box(322, 61, 703, 403), circle(-1, 126, 288, 82),
+                Color.rgb(222, 222, 214),
+                box(277, 21, 748, 465), circle(-1, 126, 288, 82),
                 listOf(
                     circle(BTN_A, 950, 264, 48), circle(BTN_B, 848, 312, 48),
                     rect(BTN_SELECT, 411, 499, 491, 526), rect(BTN_START, 533, 499, 613, 526)
@@ -246,8 +232,8 @@ internal class OneMEmuSkinRenderer(context: Context) {
             ),
             spec(
                 "skins/onememu/gbc_portrait.png", 576, 1024,
-                Color.rgb(0, 152, 168), Color.WHITE,
-                box(82, 109, 495, 480), circle(-1, 134, 747, 84),
+                Color.rgb(0, 152, 168),
+                box(63, 39, 529, 559), circle(-1, 134, 747, 84),
                 listOf(
                     circle(BTN_A, 483, 718, 48), circle(BTN_B, 382, 776, 48),
                     rect(BTN_SELECT, 189, 936, 264, 963), rect(BTN_START, 313, 936, 387, 963)
@@ -255,8 +241,8 @@ internal class OneMEmuSkinRenderer(context: Context) {
             ),
             spec(
                 "skins/onememu/gbc_landscape.png", 1024, 576,
-                Color.rgb(0, 152, 168), Color.WHITE,
-                box(343, 61, 703, 384), circle(-1, 126, 288, 82),
+                Color.rgb(0, 152, 168),
+                box(298, 21, 759, 465), circle(-1, 126, 288, 82),
                 listOf(
                     circle(BTN_A, 949, 259, 48), circle(BTN_B, 848, 318, 48),
                     rect(BTN_SELECT, 413, 499, 487, 525), rect(BTN_START, 536, 499, 611, 525)
@@ -264,20 +250,20 @@ internal class OneMEmuSkinRenderer(context: Context) {
             ),
             spec(
                 "skins/onememu/gba_portrait.png", 576, 1024,
-                Color.rgb(106, 84, 196), Color.WHITE,
-                box(50, 119, 527, 436), circle(-1, 134, 747, 84),
+                Color.rgb(106, 84, 196),
+                box(23, 50, 553, 505), circle(-1, 134, 747, 84),
                 listOf(
                     circle(BTN_A, 488, 747, 48), circle(BTN_B, 376, 747, 48),
                     circle(BTN_SELECT, 99, 885, 28), circle(BTN_START, 99, 955, 28),
-                    rect(BTN_L, 30, 526, 194, 567), rect(BTN_R, 382, 526, 546, 567)
+                    rect(BTN_L, 30, 566, 195, 608), rect(BTN_R, 382, 566, 547, 608)
                 )
             ),
             spec(
                 "skins/onememu/gba_landscape.png", 1024, 576,
-                Color.rgb(106, 84, 196), Color.WHITE,
-                box(247, 71, 777, 424), circle(-1, 126, 288, 82),
+                Color.rgb(106, 84, 196),
+                box(239, 21, 780, 481), circle(-1, 126, 288, 82),
                 listOf(
-                    circle(BTN_A, 955, 289, 48), circle(BTN_B, 843, 289, 48),
+                    circle(BTN_A, 955, 289, 48), circle(BTN_B, 845, 289, 48),
                     circle(BTN_SELECT, 91, 437, 28), circle(BTN_START, 91, 507, 28),
                     rect(BTN_L, 25, 36, 199, 74), rect(BTN_R, 825, 36, 999, 74)
                 )
