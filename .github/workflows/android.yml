@@ -86,7 +86,7 @@ jobs:
             --notes "Ana dalin otomatik derlemesi.
 
             Sistemler: NES, SNES, GB/GBC, GBA
-            Cekirdekler: FCEUMM, Snes9x, Gambatte, mGBA (libretro, 3 ABI)" \
+            Cekirdekler: Nestopia, Snes9x, Gambatte, mGBA (libretro, 3 ABI)" \
             --prerelease \
             --target "$GITHUB_SHA"
 

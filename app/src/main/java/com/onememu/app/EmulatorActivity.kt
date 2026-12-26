@@ -6,8 +6,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -15,9 +13,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.opengl.GLSurfaceView
 import android.view.Gravity
 import android.view.SurfaceHolder
-import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -35,7 +33,7 @@ import com.onememu.app.data.Platform
 import com.onememu.app.data.RetroArchShader
 import com.onememu.app.data.Settings
 import com.onememu.app.ui.SettingsActivity
-import com.onememu.app.view.RetroShaderRenderer
+import com.onememu.app.view.EmulatorGLRenderer
 import com.onememu.app.view.TouchControllerView
 import java.io.File
 import java.nio.ByteBuffer
@@ -55,7 +53,8 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private lateinit var rootView: FrameLayout
-    private lateinit var surfaceView: SurfaceView
+    private lateinit var surfaceView: GLSurfaceView
+    private lateinit var glRenderer: EmulatorGLRenderer
     private lateinit var controller: TouchControllerView
 
     private val renderThread = HandlerThread("OneMEmuRender").also { it.start() }
@@ -69,15 +68,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private val bitmapLock = Any()
     private var bitmap: Bitmap? = null
-    // Nearest-neighbour by default: much cheaper than filtering on big
-    // upscales and gives the crisp pixel-art look.
-    private val nearestPaint = Paint()
-    private val smoothPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-
-    // Only one frame may be queued for drawing: the renderer draws the latest
-    // frame instead of falling behind the emulation.
-    private val drawPending = AtomicBoolean(false)
-    private val dstRect = RectF()
+    private val frameInFlight = AtomicBoolean(false)
 
     @Volatile
     private var aspectHint = 0.0
@@ -90,8 +81,6 @@ class EmulatorActivity : AppCompatActivity() {
 
     @Volatile
     private var retroShader = RetroArchShader.NONE
-
-    private val shaderRenderer = RetroShaderRenderer()
 
     @Volatile
     private var fastForward = false
@@ -111,18 +100,15 @@ class EmulatorActivity : AppCompatActivity() {
     private val callbacks = object : OnememuNative.Callbacks {
 
         override fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int) {
-            if (!drawPending.compareAndSet(false, true)) return
-            // post() can fail once the render thread has quit (e.g. the surface
-            // died between compareAndSet and post); then the flag must be
-            // cleared again or the picture freezes forever.
+            if (!frameInFlight.compareAndSet(false, true)) return
             val posted = renderHandler.post {
                 try {
                     drawFrame(frame, width, height)
-                } finally {
-                    drawPending.set(false)
+                } catch (_: Exception) {
+                    frameInFlight.set(false)
                 }
             }
-            if (!posted) drawPending.set(false)
+            if (!posted) frameInFlight.set(false)
         }
 
         override fun onAudio(samples: ByteBuffer, frames: Int) {
@@ -171,6 +157,11 @@ class EmulatorActivity : AppCompatActivity() {
         audioEnabled = Settings.audioEnabled(this)
         bilinear = Settings.bilinear(this)
         retroShader = Settings.retroShader(this)
+        if (::glRenderer.isInitialized) {
+            glRenderer.shader = retroShader
+            glRenderer.bilinear = bilinear
+            glRenderer.aspectHint = aspectHint
+        }
         if (::controller.isInitialized) {
             controller.hapticsEnabled = Settings.haptics(this)
             controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
@@ -187,7 +178,17 @@ class EmulatorActivity : AppCompatActivity() {
             setBackgroundColor(Color.BLACK)
         }
 
-        surfaceView = SurfaceView(this)
+        surfaceView = GLSurfaceView(this).apply {
+            setEGLContextClientVersion(2)
+            preserveEGLContextOnPause = true
+            glRenderer = EmulatorGLRenderer(
+                context = this@EmulatorActivity,
+                onFrameUploaded = { frameInFlight.set(false) },
+                onError = { message -> mainHandler.post { toast(message) } }
+            )
+            setRenderer(glRenderer)
+            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        }
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 if (!running && startAttempted.compareAndSet(false, true)) {
@@ -203,7 +204,7 @@ class EmulatorActivity : AppCompatActivity() {
                 renderHandler.removeCallbacksAndMessages(null)
                 // A queued-but-never-drawn frame would otherwise block all
                 // future presentations after the surface comes back.
-                drawPending.set(false)
+                frameInFlight.set(false)
             }
         })
 
@@ -329,7 +330,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun coreFor(path: String): String? {
         val ext = path.substringAfterLast('.', "").lowercase()
         val core = when (ext) {
-            "nes", "fds", "unf", "unif" -> "fceumm"
+            "nes", "fds", "unf", "unif" -> "nestopia"
             "sfc", "smc" -> "snes9x"
             "gb", "gbc" -> "gambatte"
             "gba" -> "mgba"
@@ -341,15 +342,15 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun drawFrame(frame: ByteBuffer, width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        val canvas = surfaceView.holder.lockCanvas() ?: return
+        if (width <= 0 || height <= 0) {
+            frameInFlight.set(false)
+            return
+        }
         try {
-            canvas.drawColor(Color.BLACK)
             val bmp: Bitmap
             synchronized(bitmapLock) {
                 val old = bitmap
                 bmp = if (old == null || old.width != width || old.height != height) {
-                    old?.recycle()
                     Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
                         bitmap = it
                     }
@@ -359,31 +360,15 @@ class EmulatorActivity : AppCompatActivity() {
             }
             frame.rewind()
             bmp.copyPixelsFromBuffer(frame)
-
-            val cw = canvas.width.toFloat()
-            val ch = canvas.height.toFloat()
-            val srcAspect = (if (aspectHint > 0.0) aspectHint else width.toDouble() / height).toFloat()
-            val canvasAspect = cw / ch
-            var dw = cw
-            var dh = ch
-            if (canvasAspect > srcAspect) dw = ch * srcAspect else dh = cw / srcAspect
-            val dx = (cw - dw) / 2f
-            val dy = (ch - dh) / 2f
-            dstRect.set(dx, dy, dx + dw, dy + dh)
-            shaderRenderer.draw(
-                canvas,
-                bmp,
-                dstRect,
-                retroShader,
-                if (bilinear) smoothPaint else nearestPaint
-            )
-        } catch (_: Exception) {
-            // never let a bad frame kill the render thread
-        } finally {
-            try {
-                surfaceView.holder.unlockCanvasAndPost(canvas)
-            } catch (_: Exception) {
+            glRenderer.aspectHint = aspectHint
+            glRenderer.shader = retroShader
+            glRenderer.bilinear = bilinear
+            surfaceView.queueEvent {
+                glRenderer.setFrame(bmp)
+                surfaceView.requestRender()
             }
+        } catch (_: Exception) {
+            frameInFlight.set(false)
         }
     }
 
@@ -555,6 +540,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (::surfaceView.isInitialized) surfaceView.onPause()
         if (running) {
             OnememuNative.nativeSetPaused(true)
             saveSram()
@@ -569,6 +555,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::surfaceView.isInitialized) surfaceView.onResume()
         applySettings()
         OnememuNative.nativeSetPaused(false)
         if (running) {
@@ -587,6 +574,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         destroyed = true
+        if (::surfaceView.isInitialized) surfaceView.onPause()
         if (running) {
             OnememuNative.nativeStopGame()
         }

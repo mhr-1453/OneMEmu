@@ -5,7 +5,7 @@
 # libretro.h used by the C++ frontend (the bundled copy is a fallback).
 #
 # Cores provided (system -> core mapping in EmulatorActivity):
-#   fceumm   -> NES / FDS (.nes .fds .unf .unif)
+#   nestopia -> NES / FDS (.nes .fds .unf .unif)
 #   snes9x   -> SNES (.sfc .smc)
 #   gambatte -> GB / GBC (.gb .gbc)
 #   mgba     -> GBA (.gba)
@@ -15,7 +15,7 @@ set -euo pipefail
 
 BASE_URL="https://buildbot.libretro.com/nightly/android/latest"
 ABIS=("arm64-v8a" "armeabi-v7a" "x86_64")
-CORES=("fceumm" "snes9x" "gambatte" "mgba")
+CORES=("nestopia" "snes9x" "gambatte" "mgba")
 DEST="app/src/main/jniLibs"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

@@ -158,7 +158,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 Text(
-                    "CRT, tarama çizgileri ve piksel efekti; performans için kapalı bırakabilirsin.",
+                    "Resmi RetroArch GLSL preset’leri; performans için kapalı bırakabilirsin.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
