@@ -78,7 +78,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-#define COMPAT_PRECISION highp
+#define COMPAT_PRECISION mediump
 #else
 #define COMPAT_PRECISION
 #endif

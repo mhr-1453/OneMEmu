@@ -383,10 +383,10 @@ vec4 scanlineWeights(float distance, vec4 color)
 
 vec3 saturation (vec3 textureColor)
 {
-    float lum=length(textureColor)*0.5775;
+    float luminanceValue=length(textureColor)*0.5775;
 
     vec3 luminanceWeighting = vec3(0.3,0.6,0.1);
-    if (lum<0.5) luminanceWeighting.rgb=(luminanceWeighting.rgb*luminanceWeighting.rgb)+(luminanceWeighting.rgb*luminanceWeighting.rgb);
+    if (luminanceValue<0.5) luminanceWeighting.rgb=(luminanceWeighting.rgb*luminanceWeighting.rgb)+(luminanceWeighting.rgb*luminanceWeighting.rgb);
 
     float luminance = dot(textureColor, luminanceWeighting);
     vec3 greyScaleColor = vec3(luminance);
