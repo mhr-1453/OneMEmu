@@ -30,10 +30,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -65,114 +73,204 @@ import com.onememu.app.data.GameEntry
 import com.onememu.app.data.Platform
 import com.onememu.app.data.ThumbnailStore
 
-private val SwitchBackground = Color(0xFF0B0D12)
-private val SwitchSurface = Color(0xFF11151C)
-private val SwitchMuted = Color(0xFF9AA3B2)
+private val SwitchBackground = Color(0xFF2B2B2B)
+private val SwitchSurface = Color(0xFF3A3A3A)
+private val SwitchMuted = Color(0xFFB5B5B5)
 private val SwitchRed = Color(0xFFE60012)
 private val SwitchBlue = Color(0xFF00A8E8)
+private val SwitchYellow = Color(0xFFF2C94C)
 
 private const val SWITCH_PAGE_SIZE = 20
 
 @Composable
-fun SwitchHeader(onSettings: () -> Unit) {
+fun SwitchHeader() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SwitchSurface)
+            .background(SwitchBackground)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(SwitchRed),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Gamepad,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(
-                text = "OneMEmu",
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "SWITCH",
-                color = SwitchBlue,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
-            )
-        }
+        SwitchAvatar(Icons.Filled.Person, SwitchRed, Color.White)
+        Spacer(Modifier.width(8.dp))
+        SwitchAvatar(Icons.Filled.AccountCircle, Color(0xFFF2F2F2), SwitchBackground)
         Spacer(Modifier.weight(1f))
+        Text(
+            text = remember {
+                java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date())
+            },
+            color = Color.White,
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.width(12.dp))
+        Icon(
+            imageVector = Icons.Filled.Wifi,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text("99%", color = Color.White, fontSize = 12.sp)
+        Spacer(Modifier.width(4.dp))
+        SwitchBattery()
+    }
+}
+
+@Composable
+private fun SwitchAvatar(icon: ImageVector, background: Color, tint: Color) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(background),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
+    }
+}
+
+@Composable
+private fun SwitchBattery() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF272D38))
-                .clickable(onClick = onSettings),
-            contentAlignment = Alignment.Center
+                .size(width = 20.dp, height = 10.dp)
+                .border(BorderStroke(1.dp, Color.White), RoundedCornerShape(2.dp))
+                .padding(1.dp)
         ) {
-            Icon(
-                imageVector = Icons.Filled.Settings,
-                contentDescription = "Ayarlar",
-                tint = Color.White,
-                modifier = Modifier.size(21.dp)
+            Box(Modifier.fillMaxSize().background(Color.White))
+        }
+        Spacer(Modifier.width(2.dp))
+        Box(Modifier.width(2.dp).height(4.dp).background(Color.White))
+    }
+}
+
+@Composable
+internal fun SwitchBottomBar(
+    tab: Tab,
+    onSelect: (Tab) -> Unit,
+    onSettings: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().background(SwitchBackground)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            SwitchMenuCircle(
+                Icons.Filled.Tv, "Home Menu", tab == Tab.Home, SwitchRed,
+                Modifier.weight(1f)
+            ) { onSelect(Tab.Home) }
+            SwitchMenuCircle(
+                Icons.Filled.Work, "Search", tab == Tab.Search, SwitchYellow,
+                Modifier.weight(1f)
+            ) { onSelect(Tab.Search) }
+            SwitchMenuCircle(
+                Icons.Filled.PhotoLibrary, "Favorites", tab == Tab.Favorites, SwitchBlue,
+                Modifier.weight(1f)
+            ) { onSelect(Tab.Favorites) }
+            SwitchMenuCircle(
+                Icons.Filled.Gamepad, "Systems", tab == Tab.Systems, SwitchMuted,
+                Modifier.weight(1f)
+            ) { onSelect(Tab.Systems) }
+            SwitchMenuCircle(
+                Icons.Filled.Settings, "System Settings", false, SwitchBlue,
+                Modifier.weight(1f), onSettings
             )
+            SwitchMenuCircle(
+                Icons.Filled.PowerSettingsNew, "", false, SwitchMuted,
+                Modifier.weight(1f)
+            ) { }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.35f))
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 28.dp, height = 16.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(BorderStroke(1.dp, Color.White), RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Gamepad,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .border(BorderStroke(1.dp, Color.White), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("A", color = Color.White, fontSize = 10.sp)
+            }
+            Spacer(Modifier.width(4.dp))
+            Text("OK", color = Color.White, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
-internal fun SwitchBottomBar(tab: Tab, onSelect: (Tab) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(SwitchBackground)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
+private fun SwitchMenuCircle(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val circleModifier = Modifier
+        .size(44.dp)
+        .clip(CircleShape)
+        .background(if (selected) Color.Transparent else SwitchSurface)
+    Column(
+        modifier = modifier.padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Tab.entries.forEach { entry ->
-            val selected = tab == entry
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onSelect(entry) }
-                    .padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) Color.White else Color.Transparent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = entry.icon,
-                        contentDescription = entry.label,
-                        tint = if (selected) SwitchBackground else SwitchMuted,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = entry.label,
-                    color = if (selected) Color.White else SwitchMuted,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Box(
+            modifier = (if (selected) {
+                circleModifier.border(BorderStroke(2.dp, SwitchBlue), CircleShape)
+            } else {
+                circleModifier
+            }).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(22.dp)
+            )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (selected) label else " ",
+            color = SwitchBlue,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -204,106 +302,193 @@ fun SwitchAddButton(onClick: () -> Unit) {
 fun SwitchHomeTab(
     games: List<GameEntry>,
     onPlay: (GameEntry) -> Unit,
-    onLongPress: (GameEntry) -> Unit
+    onLongPress: (GameEntry) -> Unit,
+    onAdd: () -> Unit
 ) {
-    if (games.isEmpty()) {
-        SwitchEmptyState(
-            title = "Oyun kütüphanen boş",
-            message = "\"Oyun Ekle\"ye bas ve ROM klasörünü seç. Oyunların burada Switch ana menüsü kartlarında görünecek."
-        )
-        return
-    }
-
-    val recents = remember(games) {
-        games.filter { it.lastPlayed > 0 }
-            .sortedByDescending { it.lastPlayed }
-            .take(6)
-    }
     var visibleCount by remember(games) { mutableStateOf(SWITCH_PAGE_SIZE) }
     val visibleGames = games.take(visibleCount)
+    val playingPath = remember(games) {
+        games.filter { it.lastPlayed > 0 }.maxByOrNull { it.lastPlayed }?.path
+    }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (recents.isNotEmpty()) {
-            item(key = "switch-recents-title") {
-                SwitchSectionTitle(
-                    text = "Son Oynananlar",
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 52.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            visibleGames.forEach { game ->
+                item(key = game.path) {
+                    SwitchReferenceGameTile(
+                        game = game,
+                        playing = game.path == playingPath,
+                        onClick = { onPlay(game) },
+                        onLongClick = { onLongPress(game) }
+                    )
+                }
             }
-            item(key = "switch-recents-row") {
-                SwitchGameRow(
-                    games = recents,
-                    recent = true,
-                    onPlay = onPlay,
-                    onLongPress = onLongPress
-                )
+            val emptyCount = maxOf(1, 5 - visibleGames.size)
+            repeat(emptyCount) { index ->
+                item(key = "switch-empty-$index") {
+                    if (index == 0) {
+                        SwitchAddGameTile(onAdd)
+                    } else {
+                        SwitchEmptyGameTile()
+                    }
+                }
             }
-        }
-        item(key = "switch-library-title") {
-            SwitchSectionTitle(
-                text = "Oyun Kütüphanesi",
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
-        }
-        item(key = "switch-library-row") {
-            SwitchGameRow(
-                games = visibleGames,
-                onPlay = onPlay,
-                onLongPress = onLongPress
-            )
-        }
-        if (visibleGames.size < games.size) {
-            item(key = "switch-home-load-more") {
-                SwitchLoadMore(games.size - visibleGames.size) {
-                    visibleCount = minOf(visibleCount + SWITCH_PAGE_SIZE, games.size)
+            if (visibleGames.size < games.size) {
+                item(key = "switch-home-load-more") {
+                    SwitchLoadMoreTile(games.size - visibleGames.size) {
+                        visibleCount = minOf(visibleCount + SWITCH_PAGE_SIZE, games.size)
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SwitchSectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        color = Color.White,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = modifier
+private fun SwitchReferenceGameTile(
+    game: GameEntry,
+    playing: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val context = LocalContext.current
+    var bitmap by remember(game.path) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(game.path) {
+        bitmap = runCatching { ThumbnailStore.load(context, game) }.getOrNull()
+    }
+    Box(
+        modifier = Modifier
+            .size(132.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF1B1B1B))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    ) {
+        val image = bitmap
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = game.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color(game.platform.color).copy(alpha = 0.72f),
+                                Color(0xFF1B1B1B)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ConsoleIcon(game.platform, Modifier.size(42.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = game.title,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+        if (playing) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.80f))
+                    .border(
+                        BorderStroke(1.dp, Color.White.copy(alpha = 0.70f)),
+                        RoundedCornerShape(20.dp)
+                    )
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(SwitchRed),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                Text("Playing", color = Color.White, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchAddGameTile(onAdd: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(132.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF383838))
+            .clickable(onClick = onAdd),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = "Oyun Ekle",
+                tint = SwitchMuted,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text("Oyun Ekle", color = SwitchMuted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun SwitchEmptyGameTile() {
+    Box(
+        Modifier
+            .size(132.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF383838))
     )
 }
 
 @Composable
-private fun SwitchGameRow(
-    games: List<GameEntry>,
-    recent: Boolean = false,
-    onPlay: (GameEntry) -> Unit,
-    onLongPress: (GameEntry) -> Unit
-) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+private fun SwitchLoadMoreTile(remaining: Int, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(132.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF383838))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        games.forEach { game ->
-            item(key = game.path) {
-                SwitchGameCard(
-                    game = game,
-                    modifier = if (recent) {
-                        Modifier.width(230.dp).height(150.dp)
-                    } else {
-                        Modifier.width(280.dp).height(180.dp)
-                    },
-                    onClick = { onPlay(game) },
-                    onLongClick = { onLongPress(game) },
-                    recent = recent
-                )
-            }
-        }
+        Text(
+            text = "Daha fazla\n($remaining oyun)",
+            color = SwitchBlue,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

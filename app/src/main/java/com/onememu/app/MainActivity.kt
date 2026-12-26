@@ -228,7 +228,13 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (switchMode) {
-                SwitchBottomBar(tab = tab, onSelect = selectTab)
+                SwitchBottomBar(
+                    tab = tab,
+                    onSelect = selectTab,
+                    onSettings = {
+                        context.startActivity(Intent(context, SettingsActivity::class.java))
+                    }
+                )
             } else {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -246,9 +252,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
             }
         },
         floatingActionButton = {
-            if (switchMode) {
-                SwitchAddButton(onClick = { picker.launch(null) })
-            } else {
+            if (!switchMode) {
                 ExtendedFloatingActionButton(
                     onClick = { picker.launch(null) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -262,9 +266,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (switchMode) {
-                SwitchHeader(onSettings = {
-                    context.startActivity(Intent(context, SettingsActivity::class.java))
-                })
+                SwitchHeader()
             } else {
                 Row(
                     modifier = Modifier
@@ -299,7 +301,8 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                                 SwitchHomeTab(
                                     games = games,
                                     onPlay = playGame,
-                                    onLongPress = { actionGame = it }
+                                    onLongPress = { actionGame = it },
+                                    onAdd = { picker.launch(null) }
                                 )
                             } else {
                                 HomeTab(games, playGame) { actionGame = it }
