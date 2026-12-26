@@ -111,6 +111,11 @@ std::atomic<bool> g_paused{false};
 std::atomic<bool> g_fast_forward{false};
 std::atomic<int> g_frame_skip{0};
 std::atomic<bool> g_shutdown_requested{false};
+// Core-idle handshake: reset/save-state work must happen while the emulation
+// thread is OUTSIDE retro_run(), otherwise it races the core's internals and
+// crashes it. g_emu_busy marks the "inside retro_run()" window.
+std::atomic<bool> g_pause_requested{false};
+std::atomic<bool> g_emu_busy{false};
 std::thread g_thread;
 std::atomic<uint32_t> g_joypad[kMaxPorts] = {};
 
@@ -448,6 +453,25 @@ void notify_av_info(JNIEnv *env) {
     clear_exception(env);
 }
 
+// Pauses the run loop and waits until the emulation thread is between
+// retro_run() calls, so retro_reset()/retro_serialize()/retro_unserialize()
+// never execute concurrently with core code. Callers hold g_state_mutex; the
+// run loop never takes that mutex, so this cannot deadlock. Gives up after
+// ~1 s so a wedged core cannot freeze the calling thread forever.
+void wait_core_idle() {
+    g_pause_requested.store(true, std::memory_order_release);
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(1000);
+    while (g_emu_busy.load(std::memory_order_acquire) &&
+           std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+
+void resume_core() {
+    g_pause_requested.store(false, std::memory_order_release);
+}
+
 void unload_core_locked(JNIEnv *env) {
     if (g_running.load()) {
         g_running.store(false);
@@ -520,6 +544,8 @@ void unload_core_locked(JNIEnv *env) {
     g_frame_h = 0;
     g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
     g_shutdown_requested.store(false);
+    g_pause_requested.store(false);
+    g_emu_busy.store(false);
     g_fast_forward.store(false);
     g_frame_skip.store(0);
     g_audio_ok = true;
@@ -542,13 +568,18 @@ void run_loop() {
     ALOGI("emulation thread started (%.3f fps)", fps);
 
     while (g_running.load(std::memory_order_relaxed)) {
-        if (g_paused.load(std::memory_order_relaxed)) {
+        if (g_paused.load(std::memory_order_relaxed) ||
+            g_pause_requested.load(std::memory_order_relaxed)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             next_frame = std::chrono::steady_clock::now() + frame_duration;
             continue;
         }
 
+        // Mark the busy window so reset/serialize calls can wait for a safe
+        // point between retro_run() invocations (see wait_core_idle()).
+        g_emu_busy.store(true, std::memory_order_release);
         fn_run();
+        g_emu_busy.store(false, std::memory_order_release);
 
         if (g_shutdown_requested.load(std::memory_order_relaxed)) {
             ALOGI("core requested shutdown");
@@ -816,7 +847,12 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_onememu_app_core_OnememuNative_nativeReset(JNIEnv * /*env*/,
                                                     jobject /*thiz*/) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    if (g_loaded && fn_reset) fn_reset();
+    if (!g_loaded || !fn_reset) return;
+    // Calling retro_reset() while the emulation thread is inside retro_run()
+    // races the core's internals and crashes it; wait for a safe point.
+    wait_core_idle();
+    fn_reset();
+    resume_core();
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -842,8 +878,9 @@ Java_com_onememu_app_core_OnememuNative_nativeSerializeState(JNIEnv *env,
 
     const bool was_running = g_running.load();
     if (was_running) {
-        g_paused.store(true);
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        // Serialize only while the emulation thread is between retro_run()
+        // calls; the old 40 ms sleep heuristic could still race the core.
+        wait_core_idle();
     }
     jbyteArray result = nullptr;
     const size_t size = fn_serialize_size();
@@ -857,7 +894,7 @@ Java_com_onememu_app_core_OnememuNative_nativeSerializeState(JNIEnv *env,
             }
         }
     }
-    if (was_running) g_paused.store(false);
+    if (was_running) resume_core();
     return result;
 }
 
@@ -875,11 +912,11 @@ Java_com_onememu_app_core_OnememuNative_nativeUnserializeState(JNIEnv *env,
 
     const bool was_running = g_running.load();
     if (was_running) {
-        g_paused.store(true);
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        // Same core-idle handshake as serialization.
+        wait_core_idle();
     }
     const bool ok = fn_unserialize(buffer.data(), static_cast<size_t>(len));
-    if (was_running) g_paused.store(false);
+    if (was_running) resume_core();
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
