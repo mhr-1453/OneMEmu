@@ -34,7 +34,7 @@ object Settings {
         prefs(context).edit().putInt("frame_skip", value).apply()
 
     fun gamepadSkin(context: Context): GamepadSkin =
-        GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.NEON.id))
+        GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.AUTO.id))
 
     fun setGamepadSkin(context: Context, value: GamepadSkin) =
         prefs(context).edit().putString("gamepad_skin", value.id).apply()

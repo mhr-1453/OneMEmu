@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,18 +23,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Home
@@ -44,8 +45,6 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,15 +52,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +77,9 @@ import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.Platform
 import com.onememu.app.ui.OneMEmuTheme
 import com.onememu.app.ui.SettingsActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -99,32 +102,38 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Systems("Sistemler", Icons.Filled.Gamepad)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainTabsScreen() {
     val context = LocalContext.current
-    val games = remember { mutableStateListOf<GameEntry>().apply { addAll(GameLibrary.load(context)) } }
+    var games by remember { mutableStateOf<List<GameEntry>>(emptyList()) }
+    var libraryLoaded by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(Tab.Home) }
     var query by remember { mutableStateOf("") }
     var selectedSystem by remember { mutableStateOf<Platform?>(null) }
     var pendingRemove by remember { mutableStateOf<GameEntry?>(null) }
+    val scope = rememberCoroutineScope()
 
-    val refresh = {
-        games.clear()
-        games.addAll(GameLibrary.load(context))
-        Unit
+    val reloadGames: suspend () -> Unit = {
+        val loaded = withContext(Dispatchers.IO) { GameLibrary.load(context) }
+        games = loaded
+        libraryLoaded = true
     }
+    LaunchedEffect(Unit) { reloadGames() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            GameLibrary.importFrom(context, uri)
-            refresh()
+            scope.launch {
+                withContext(Dispatchers.IO) { GameLibrary.importFrom(context, uri) }
+                reloadGames()
+            }
         }
     }
 
     val playGame: (GameEntry) -> Unit = { game ->
-        GameLibrary.markPlayed(context, game.path)
-        refresh()
+        scope.launch {
+            withContext(Dispatchers.IO) { GameLibrary.markPlayed(context, game.path) }
+            reloadGames()
+        }
         context.startActivity(
             Intent(context, EmulatorActivity::class.java)
                 .putExtra(EmulatorActivity.EXTRA_ROM_PATH, game.path)
@@ -132,30 +141,21 @@ private fun MainTabsScreen() {
     }
 
     val toggleFavorite: (GameEntry) -> Unit = { game ->
-        GameLibrary.setFavorite(context, game.path, !game.favorite)
-        refresh()
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                GameLibrary.setFavorite(context, game.path, !game.favorite)
+            }
+            reloadGames()
+        }
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(tab.label, fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                actions = {
-                    IconButton(onClick = {
-                        context.startActivity(Intent(context, SettingsActivity::class.java))
-                    }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Ayarlar")
-                    }
-                }
-            )
-        },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp
+            ) {
                 Tab.entries.forEach { entry ->
                     NavigationBarItem(
                         selected = tab == entry,
@@ -173,26 +173,57 @@ private fun MainTabsScreen() {
             ExtendedFloatingActionButton(
                 onClick = { picker.launch(null) },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Oyun ekle") }
+                text = { Text("Oyun ekle") },
+                shape = RoundedCornerShape(24.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             )
         }
     ) { padding ->
-        Box(Modifier.padding(padding)) {
-            when (tab) {
-                Tab.Home -> HomeTab(games, playGame, toggleFavorite) { pendingRemove = it }
-                Tab.Search -> SearchTab(
-                    games, query,
-                    onQueryChange = { query = it },
-                    onPlay = playGame,
-                    onToggleFavorite = toggleFavorite
-                ) { pendingRemove = it }
-                Tab.Favorites -> FavoritesTab(games, playGame, toggleFavorite) { pendingRemove = it }
-                Tab.Systems -> SystemsTab(
-                    games, selectedSystem,
-                    onSelect = { selectedSystem = it },
-                    onPlay = playGame,
-                    onToggleFavorite = toggleFavorite
-                ) { pendingRemove = it }
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "OneMEmu",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {
+                    context.startActivity(Intent(context, SettingsActivity::class.java))
+                }) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Ayarlar")
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (!libraryLoaded) {
+                    EmptyState(
+                        title = "Kütüphane yükleniyor",
+                        message = "Oyunlar hazırlanıyor…"
+                    )
+                } else {
+                    when (tab) {
+                        Tab.Home -> HomeTab(games, playGame, toggleFavorite) { pendingRemove = it }
+                        Tab.Search -> SearchTab(
+                            games, query,
+                            onQueryChange = { query = it },
+                            onPlay = playGame,
+                            onToggleFavorite = toggleFavorite
+                        ) { pendingRemove = it }
+                        Tab.Favorites -> FavoritesTab(games, playGame, toggleFavorite) { pendingRemove = it }
+                        Tab.Systems -> SystemsTab(
+                            games, selectedSystem,
+                            onSelect = { selectedSystem = it },
+                            onPlay = playGame,
+                            onToggleFavorite = toggleFavorite
+                        ) { pendingRemove = it }
+                    }
+                }
             }
         }
     }
@@ -204,9 +235,12 @@ private fun MainTabsScreen() {
             text = { Text("${game.title} kütüphaneden kaldırılsın mı? Kopyalanan ROM dosyası da silinir.") },
             confirmButton = {
                 TextButton(onClick = {
-                    GameLibrary.remove(context, game)
+                    val removed = game
                     pendingRemove = null
-                    refresh()
+                    scope.launch {
+                        withContext(Dispatchers.IO) { GameLibrary.remove(context, removed) }
+                        reloadGames()
+                    }
                 }) { Text("Kaldır") }
             },
             dismissButton = {
@@ -232,11 +266,13 @@ private fun HomeTab(
         )
         return
     }
-    val recents = games.filter { it.lastPlayed > 0 }
-        .sortedByDescending { it.lastPlayed }
-        .take(6)
+    val recents = remember(games) {
+        games.filter { it.lastPlayed > 0 }
+            .sortedByDescending { it.lastPlayed }
+            .take(6)
+    }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 120.dp),
+        columns = GridCells.Adaptive(minSize = 144.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -247,8 +283,11 @@ private fun HomeTab(
                 Column {
                     Text("Son Oynananlar", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(recents, key = { "recent-" + it.path }) { game ->
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        recents.forEach { game ->
                             RecentCard(game = game, onClick = { onPlay(game) })
                         }
                     }
@@ -285,14 +324,41 @@ private fun SearchTab(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             placeholder = { Text("Oyun ara…") },
-            singleLine = true
+            leadingIcon = {
+                Icon(Icons.Filled.Search, contentDescription = null)
+            },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = Color.Transparent,
+                cursorColor = MaterialTheme.colorScheme.primary
+            )
         )
         val trimmed = query.trim()
-        val results = if (trimmed.isEmpty()) {
-            games
-        } else {
-            games.filter { it.title.contains(trimmed, ignoreCase = true) }
+        val snapshot = games
+        val results = remember(snapshot, trimmed) {
+            if (trimmed.isEmpty()) {
+                snapshot
+            } else {
+                snapshot.filter { it.title.contains(trimmed, ignoreCase = true) }
+            }
         }
+        Text(
+            if (trimmed.isEmpty()) "${games.size} oyun" else "${results.size} sonuç",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+        )
         if (results.isEmpty()) {
             EmptyState(
                 title = if (trimmed.isEmpty()) "Aramaya başla" else "Sonuç yok",
@@ -312,7 +378,7 @@ private fun FavoritesTab(
     onToggleFavorite: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit
 ) {
-    val favorites = games.filter { it.favorite }
+    val favorites = remember(games) { games.filter { it.favorite } }
     if (favorites.isEmpty()) {
         EmptyState(
             title = "Favori oyun yok",
@@ -332,6 +398,8 @@ private fun SystemsTab(
     onToggleFavorite: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit
 ) {
+    val snapshot = games
+    val counts = remember(snapshot) { snapshot.groupingBy { it.platform }.eachCount() }
     if (selected == null) {
         Column(
             modifier = Modifier
@@ -342,15 +410,16 @@ private fun SystemsTab(
         ) {
             listOf(Platform.NES, Platform.SNES, Platform.GB, Platform.GBC, Platform.GBA)
                 .forEach { platform ->
-                    val count = games.count { it.platform == platform }
+                    val count = counts[platform] ?: 0
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelect(platform) },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
+                        ),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -358,7 +427,7 @@ private fun SystemsTab(
                         ) {
                             Box(
                                 Modifier
-                                    .background(Color(platform.color), RoundedCornerShape(8.dp))
+                                    .background(Color(platform.color), RoundedCornerShape(50))
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
@@ -395,7 +464,7 @@ private fun SystemsTab(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            val list = games.filter { it.platform == selected }
+            val list = remember(snapshot, selected) { snapshot.filter { it.platform == selected } }
             if (list.isEmpty()) {
                 EmptyState("Oyun yok", "Bu sistem için henüz oyun eklenmemiş.")
             } else {
@@ -413,7 +482,7 @@ private fun GameGrid(
     onLongPress: (GameEntry) -> Unit
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 120.dp),
+        columns = GridCells.Adaptive(minSize = 144.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -469,15 +538,16 @@ private fun GameCard(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .background(Color(game.platform.color), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .background(Color(game.platform.color), RoundedCornerShape(50))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
                         game.platform.label,
@@ -487,20 +557,27 @@ private fun GameCard(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                Icon(
-                    imageVector = if (game.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                    contentDescription = if (game.favorite) "Favoriden çıkar" else "Favorilere ekle",
-                    tint = if (game.favorite) Color(0xFFFFC93C)
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                Box(
                     modifier = Modifier
-                        .size(22.dp)
-                        .clickable { onToggleFavorite() }
-                )
+                        .size(36.dp)
+                        .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(50))
+                        .clickable { onToggleFavorite() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (game.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        contentDescription = if (game.favorite) "Favoriden çıkar" else "Favorilere ekle",
+                        tint = if (game.favorite) Color(0xFFFFC93C)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 game.title,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -512,16 +589,17 @@ private fun GameCard(
 private fun RecentCard(game: GameEntry, onClick: () -> Unit) {
     Card(
         modifier = Modifier
-            .width(120.dp)
+            .width(144.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
     ) {
-        Column(Modifier.padding(10.dp)) {
+        Column(Modifier.padding(12.dp)) {
             Box(
                 Modifier
-                    .background(Color(game.platform.color), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .background(Color(game.platform.color), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
                     game.platform.label,
@@ -530,10 +608,11 @@ private fun RecentCard(game: GameEntry, onClick: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 game.title,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

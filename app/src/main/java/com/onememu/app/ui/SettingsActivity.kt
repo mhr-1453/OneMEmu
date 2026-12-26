@@ -3,6 +3,7 @@ package com.onememu.app.ui
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -87,8 +89,8 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             SettingsCard(title = "Ses") {
                 SwitchRow(
@@ -119,6 +121,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0 to "Kapalı", 1 to "1", 2 to "2", 3 to "3").forEach { (value, label) ->
                         FilterChip(
+                            shape = RoundedCornerShape(20.dp),
                             selected = frameSkip == value,
                             onClick = {
                                 frameSkip = value
@@ -145,7 +148,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     Settings.setHaptics(context, it)
                 }
                 Text(
-                    "Gamepad skini",
+                    "Kontrol skini",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
@@ -153,6 +156,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GamepadSkin.entries.forEach { skin ->
                         FilterChip(
+                            shape = RoundedCornerShape(20.dp),
                             selected = gamepadSkin == skin,
                             onClick = {
                                 gamepadSkin = skin
@@ -163,7 +167,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 Text(
-                    "Neon mor vurgularla modern; Klasik sade görünüm sunar.",
+                    "Otomatik, NES, SNES, Game Boy ve Game Boy Advance için özel yerleşim kullanır.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
@@ -183,8 +187,9 @@ private fun SettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

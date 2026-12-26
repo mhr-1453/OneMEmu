@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.onememu.app.core.OnememuNative
 import com.onememu.app.data.GameLibrary
+import com.onememu.app.data.Platform
 import com.onememu.app.data.Settings
 import com.onememu.app.ui.SettingsActivity
 import com.onememu.app.view.TouchControllerView
@@ -163,6 +164,7 @@ class EmulatorActivity : AppCompatActivity() {
         bilinear = Settings.bilinear(this)
         if (::controller.isInitialized) {
             controller.hapticsEnabled = Settings.haptics(this)
+            controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
             controller.skin = Settings.gamepadSkin(this)
         }
     }
@@ -196,6 +198,7 @@ class EmulatorActivity : AppCompatActivity() {
 
         controller = TouchControllerView(this)
         controller.hapticsEnabled = Settings.haptics(this)
+        controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
         controller.skin = Settings.gamepadSkin(this)
         controller.onMaskChange = { mask ->
             if (running) OnememuNative.nativeSetJoypad(0, mask)
