@@ -1,0 +1,35 @@
+package com.onememu.app.data
+
+import android.content.Context
+
+/**
+ * User settings persisted in SharedPreferences and read by the emulator
+ * every time a game starts (and re-read when the app resumes).
+ */
+object Settings {
+
+    private const val PREFS = "onememu_settings"
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Game audio on/off. */
+    fun audioEnabled(context: Context) = prefs(context).getBoolean("audio_enabled", true)
+    fun setAudioEnabled(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean("audio_enabled", value).apply()
+
+    /** Bilinear filtering (smooth) versus nearest-neighbour (sharp pixels). */
+    fun bilinear(context: Context) = prefs(context).getBoolean("bilinear", false)
+    fun setBilinear(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean("bilinear", value).apply()
+
+    /** Touch button haptic feedback. */
+    fun haptics(context: Context) = prefs(context).getBoolean("haptics", true)
+    fun setHaptics(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean("haptics", value).apply()
+
+    /** Presentation frame skip: shows 1 of every (skip + 1) frames. 0 = off. */
+    fun frameSkip(context: Context) = prefs(context).getInt("frame_skip", 0)
+    fun setFrameSkip(context: Context, value: Int) =
+        prefs(context).edit().putInt("frame_skip", value).apply()
+}
