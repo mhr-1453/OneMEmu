@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -28,11 +29,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.onememu.app.core.OnememuNative
+import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.Settings
 import com.onememu.app.ui.SettingsActivity
 import com.onememu.app.view.TouchControllerView
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -44,6 +47,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_ROM_PATH = "rom_path"
+
+        /** Last unexpected crash is written here so the user can report it. */
+        const val CRASH_LOG_NAME = "last_crash.txt"
     }
 
     private lateinit var rootView: FrameLayout
@@ -53,6 +59,11 @@ class EmulatorActivity : AppCompatActivity() {
     private val renderThread = HandlerThread("OneMEmuRender").also { it.start() }
     private val renderHandler = Handler(renderThread.looper)
     private val mainHandler = Handler(Looper.getMainLooper())
+    // ROM + core loading happens off the main thread: retro_load_game can take
+    // seconds on big GBA/SNES ROMs, and blocking the UI thread for >5 s is an
+    // ANR that users report as "the game crashed".
+    private val loadExecutor = Executors.newSingleThreadExecutor()
+    private val startAttempted = AtomicBoolean(false)
 
     private val bitmapLock = Any()
     private var bitmap: Bitmap? = null
@@ -83,30 +94,43 @@ class EmulatorActivity : AppCompatActivity() {
     private var audioRate = 0
 
     private var romPath = ""
+
+    @Volatile
     private var running = false
+
+    @Volatile
+    private var destroyed = false
 
     private val callbacks = object : OnememuNative.Callbacks {
 
         override fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int) {
             if (!drawPending.compareAndSet(false, true)) return
-            renderHandler.post {
+            // post() can fail once the render thread has quit (e.g. the surface
+            // died between compareAndSet and post); then the flag must be
+            // cleared again or the picture freezes forever.
+            val posted = renderHandler.post {
                 try {
                     drawFrame(frame, width, height)
                 } finally {
                     drawPending.set(false)
                 }
             }
+            if (!posted) drawPending.set(false)
         }
 
         override fun onAudio(samples: ByteBuffer, frames: Int) {
             if (!audioEnabled) return
-            val track = audioTrack ?: return
-            try {
-                samples.rewind()
-                // Non-blocking: never stall the emulation thread when the
-                // audio buffer is full; excess samples are dropped instead.
-                track.write(samples, frames * 4, AudioTrack.WRITE_NON_BLOCKING)
-            } catch (_: Exception) {
+            // The track is created/released on other threads; writing to a
+            // released AudioTrack through a stale reference is a native crash.
+            synchronized(audioLock) {
+                val track = audioTrack ?: return
+                try {
+                    samples.rewind()
+                    // Non-blocking: never stall the emulation thread when the
+                    // audio buffer is full; excess samples are dropped instead.
+                    track.write(samples, frames * 4, AudioTrack.WRITE_NON_BLOCKING)
+                } catch (_: Exception) {
+                }
             }
         }
 
@@ -125,6 +149,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashLogger()
         romPath = intent.getStringExtra(EXTRA_ROM_PATH) ?: ""
         if (romPath.isEmpty()) {
             finish()
@@ -133,6 +158,22 @@ class EmulatorActivity : AppCompatActivity() {
         applySettings()
         buildUi()
         goImmersive()
+    }
+
+    /** Writes any uncaught exception to last_crash.txt before the process dies. */
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val dir = getExternalFilesDir(null) ?: filesDir
+                File(dir, CRASH_LOG_NAME).writeText(
+                    "thread: ${thread.name}\n" +
+                        Log.getStackTraceString(throwable)
+                )
+            } catch (_: Exception) {
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
     }
 
     private fun applySettings() {
@@ -155,13 +196,18 @@ class EmulatorActivity : AppCompatActivity() {
         surfaceView = SurfaceView(this)
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
-                if (!running) startEmulation()
+                if (!running && startAttempted.compareAndSet(false, true)) {
+                    startEmulation()
+                }
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 renderHandler.removeCallbacksAndMessages(null)
+                // A queued-but-never-drawn frame would otherwise block all
+                // future presentations after the surface comes back.
+                drawPending.set(false)
             }
         })
 
@@ -201,10 +247,18 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun startEmulation() {
-        try {
-            startEmulationUnsafe()
-        } catch (t: Throwable) {
-            showFatalError("Emülatör başlatılamadı: ${t.message ?: t.javaClass.simpleName}")
+        toast("Oyun yükleniyor…")
+        loadExecutor.execute {
+            try {
+                startEmulationUnsafe()
+            } catch (t: Throwable) {
+                showFatalError("Emülatör başlatılamadı: ${t.message ?: t.javaClass.simpleName}")
+            }
+            // If the activity died while loading, do not leave a loaded core
+            // with a running emulation loop behind.
+            if (destroyed && running) {
+                OnememuNative.nativeStopGame()
+            }
         }
     }
 
@@ -242,6 +296,10 @@ class EmulatorActivity : AppCompatActivity() {
             )
             return
         }
+        if (destroyed) {
+            OnememuNative.nativeStopGame()
+            return
+        }
 
         val srm = File(saveDir, rom.nameWithoutExtension + ".srm")
         if (srm.exists()) {
@@ -263,6 +321,7 @@ class EmulatorActivity : AppCompatActivity() {
             return
         }
         running = true
+        GameLibrary.markPlayed(this, romPath)
     }
 
     /** Maps ROM extension to the bundled libretro core in nativeLibraryDir. */
@@ -503,6 +562,7 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        destroyed = true
         if (running) {
             OnememuNative.nativeStopGame()
         }
@@ -514,6 +574,7 @@ class EmulatorActivity : AppCompatActivity() {
             }
             audioTrack = null
         }
+        loadExecutor.shutdownNow()
         super.onDestroy()
     }
 }
