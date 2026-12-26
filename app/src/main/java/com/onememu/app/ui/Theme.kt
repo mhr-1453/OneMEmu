@@ -6,19 +6,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val OneMEmuColors = darkColorScheme(
-    primary = Color(0xFF9F8CFF),
-    onPrimary = Color(0xFF11131A),
-    primaryContainer = Color(0xFF302A55),
-    onPrimaryContainer = Color(0xFFE6E0FF),
-    secondary = Color(0xFF55D6C2),
-    secondaryContainer = Color(0xFF123D3A),
-    background = Color(0xFF090B12),
+    primary = Color(0xFFBFF736),
+    onPrimary = Color(0xFF090820),
+    primaryContainer = Color(0xFF33420F),
+    onPrimaryContainer = Color(0xFFEDFFB8),
+    secondary = Color(0xFFD7FF70),
+    secondaryContainer = Color(0xFF26310F),
+    background = Color(0xFF090820),
     onBackground = Color(0xFFF2F4FA),
-    surface = Color(0xFF111722),
+    surface = Color(0xFF121429),
     onSurface = Color(0xFFF2F4FA),
-    surfaceVariant = Color(0xFF1A2332),
-    onSurfaceVariant = Color(0xFFB8C3D6),
-    outlineVariant = Color(0xFF334155)
+    surfaceVariant = Color(0xFF1C2138),
+    onSurfaceVariant = Color(0xFFC2C9D8),
+    outlineVariant = Color(0xFF3A4552)
 )
 
 @Composable
