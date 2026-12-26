@@ -7,7 +7,7 @@ enum class RetroArchShader(val id: String, val label: String) {
     PIXELATE("pixelate", "Piksel");
 
     companion object {
-        fun fromId(id: String): RetroArchShader =
+        fun fromId(id: String?): RetroArchShader =
             entries.firstOrNull { it.id == id } ?: NONE
     }
 }
