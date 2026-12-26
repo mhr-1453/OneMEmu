@@ -30,7 +30,9 @@ enum class Platform(val label: String, val color: Long) {
 data class GameEntry(
     val title: String,
     val path: String,
-    val platform: Platform
+    val platform: Platform,
+    val favorite: Boolean = false,
+    val lastPlayed: Long = 0L
 )
 
 /**
@@ -56,7 +58,10 @@ object GameLibrary {
                     GameEntry(
                         title = obj.getString("title"),
                         path = obj.getString("path"),
-                        platform = Platform.valueOf(obj.getString("platform"))
+                        platform = Platform.valueOf(obj.getString("platform")),
+                        // opt* keeps libraries saved by older builds readable.
+                        favorite = obj.optBoolean("favorite", false),
+                        lastPlayed = obj.optLong("lastPlayed", 0L)
                     )
                 )
             }
@@ -72,6 +77,8 @@ object GameLibrary {
             obj.put("title", game.title)
             obj.put("path", game.path)
             obj.put("platform", game.platform.name)
+            obj.put("favorite", game.favorite)
+            obj.put("lastPlayed", game.lastPlayed)
             arr.put(obj)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -116,9 +123,38 @@ object GameLibrary {
         }
     }
 
+    /** Toggles the favorite flag of a library entry and persists it. */
+    fun setFavorite(context: Context, path: String, favorite: Boolean) {
+        val games = load(context)
+        var changed = false
+        for (i in games.indices) {
+            if (games[i].path == path) {
+                games[i] = games[i].copy(favorite = favorite)
+                changed = true
+                break
+            }
+        }
+        if (changed) save(context, games)
+    }
+
+    /** Records when a game was last started; the Home tab shows recents. */
+    fun markPlayed(context: Context, path: String) {
+        val games = load(context)
+        var changed = false
+        for (i in games.indices) {
+            if (games[i].path == path) {
+                games[i] = games[i].copy(lastPlayed = System.currentTimeMillis())
+                changed = true
+                break
+            }
+        }
+        if (changed) save(context, games)
+    }
+
     private fun addEntry(games: MutableList<GameEntry>, file: File): Boolean {
         val ext = file.extension.lowercase()
         val platform = Platform.fromExtension(ext) ?: return false
+        // Entries already in the library keep their favorite/lastPlayed state.
         if (games.any { it.path == file.absolutePath }) return false
         games.add(GameEntry(file.nameWithoutExtension, file.absolutePath, platform))
         return true
