@@ -1,0 +1,187 @@
+package com.onememu.app.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.onememu.app.data.Settings
+
+class SettingsActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            OneMEmuTheme {
+                SettingsScreen(onBack = { finish() })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+
+    var audio by remember { mutableStateOf(Settings.audioEnabled(context)) }
+    var smooth by remember { mutableStateOf(Settings.bilinear(context)) }
+    var haptics by remember { mutableStateOf(Settings.haptics(context)) }
+    var frameSkip by remember { mutableStateOf(Settings.frameSkip(context)) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text("Ayarlar", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SettingsCard(title = "Ses") {
+                SwitchRow(
+                    title = "Oyun sesi",
+                    subtitle = "Sistemin ses çıkışı",
+                    checked = audio
+                ) {
+                    audio = it
+                    Settings.setAudioEnabled(context, it)
+                }
+            }
+
+            SettingsCard(title = "Görüntü") {
+                SwitchRow(
+                    title = "Yumuşatma",
+                    subtitle = "Kapalı: keskin piksel görünümü (önerilen)",
+                    checked = smooth
+                ) {
+                    smooth = it
+                    Settings.setBilinear(context, it)
+                }
+                Text(
+                    "Kare atlama",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Kapalı", 1 to "1", 2 to "2", 3 to "3").forEach { (value, label) ->
+                        FilterChip(
+                            selected = frameSkip == value,
+                            onClick = {
+                                frameSkip = value
+                                Settings.setFrameSkip(context, value)
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Text(
+                    "Zayıf cihazlarda daha akıcı görünüm için bazı kareleri göstermez.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+            }
+
+            SettingsCard(title = "Kontroller") {
+                SwitchRow(
+                    title = "Dokunma titreşimi",
+                    subtitle = "Düğmelere basınca titrer",
+                    checked = haptics
+                ) {
+                    haptics = it
+                    Settings.setHaptics(context, it)
+                }
+            }
+
+            Text(
+                "İpucu: Oyun içindeki menü düğmesinden (sağ üst) \"Hızlı ileri\"yi " +
+                    "açarak oyunu normalden daha hızlı oynayabilirsin.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp)
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
