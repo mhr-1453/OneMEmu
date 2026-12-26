@@ -28,11 +28,14 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -117,11 +120,30 @@ std::atomic<bool> g_paused{false};
 std::atomic<bool> g_fast_forward{false};
 std::atomic<int> g_frame_skip{0};
 std::atomic<bool> g_shutdown_requested{false};
-// Core-idle handshake: reset/save-state work must happen while the emulation
-// thread is OUTSIDE retro_run(), otherwise it races the core's internals and
-// crashes it. g_emu_busy marks the "inside retro_run()" window.
-std::atomic<bool> g_pause_requested{false};
-std::atomic<bool> g_emu_busy{false};
+enum class CoreCommandType {
+    Reset,
+    Serialize,
+    Unserialize,
+    SaveSram,
+    LoadSram
+};
+
+struct CoreCommand {
+    explicit CoreCommand(CoreCommandType type) : type(type) {}
+
+    CoreCommandType type;
+    std::vector<uint8_t> input;
+    std::vector<uint8_t> output;
+    std::mutex mutex;
+    std::condition_variable completed;
+    bool running = false;
+    bool cancelled = false;
+    bool done = false;
+    bool success = false;
+};
+
+std::mutex g_core_command_mutex;
+std::deque<std::shared_ptr<CoreCommand>> g_core_commands;
 std::thread g_thread;
 std::atomic<uint32_t> g_joypad[kMaxPorts] = {};
 
@@ -511,28 +533,136 @@ void notify_av_info(JNIEnv *env) {
     clear_exception(env);
 }
 
-// Pauses the run loop and waits until the emulation thread is between
-// retro_run() calls, so retro_reset()/retro_serialize()/retro_unserialize()
-// never execute concurrently with core code. Callers hold g_state_mutex; the
-// run loop never takes that mutex, so this cannot deadlock. Gives up after
-// ~1 s so a wedged core cannot freeze the calling thread forever.
-void wait_core_idle() {
-    g_pause_requested.store(true, std::memory_order_release);
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(1000);
-    while (g_emu_busy.load(std::memory_order_acquire) &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+void finish_core_command(const std::shared_ptr<CoreCommand>& command, bool success) {
+    {
+        std::lock_guard<std::mutex> lock(command->mutex);
+        command->running = false;
+        command->done = true;
+        command->success = success;
+    }
+    command->completed.notify_one();
+}
+
+void execute_core_command(const std::shared_ptr<CoreCommand>& command) {
+    {
+        std::lock_guard<std::mutex> lock(command->mutex);
+        if (command->cancelled || command->done) {
+            command->done = true;
+            command->success = false;
+            command->completed.notify_one();
+            return;
+        }
+        command->running = true;
+    }
+
+    bool success = false;
+    try {
+        switch (command->type) {
+            case CoreCommandType::Reset:
+                if (fn_reset) {
+                    fn_reset();
+                    success = true;
+                }
+                break;
+            case CoreCommandType::Serialize: {
+                if (!fn_serialize_size || !fn_serialize) break;
+                const size_t size = fn_serialize_size();
+                if (size == 0 || size >= (64u << 20)) break;
+                command->output.resize(size);
+                success = fn_serialize(command->output.data(), size);
+                if (!success) command->output.clear();
+                break;
+            }
+            case CoreCommandType::Unserialize:
+                if (fn_unserialize && !command->input.empty()) {
+                    success = fn_unserialize(command->input.data(), command->input.size());
+                }
+                break;
+            case CoreCommandType::SaveSram: {
+                if (!fn_get_memory_data || !fn_get_memory_size) break;
+                void *data = fn_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+                const size_t size = fn_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+                if (!data || size == 0 || size >= (64u << 20)) break;
+                command->output.resize(size);
+                std::memcpy(command->output.data(), data, size);
+                success = true;
+                break;
+            }
+            case CoreCommandType::LoadSram: {
+                if (!fn_get_memory_data || !fn_get_memory_size || command->input.empty()) break;
+                void *dst = fn_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+                const size_t size = fn_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+                if (!dst || size == 0) break;
+                const size_t count = command->input.size() < size ? command->input.size() : size;
+                std::memcpy(dst, command->input.data(), count);
+                success = true;
+                break;
+            }
+        }
+    } catch (...) {
+        success = false;
+        command->output.clear();
+    }
+    finish_core_command(command, success);
+}
+
+void drain_core_commands() {
+    std::deque<std::shared_ptr<CoreCommand>> commands;
+    {
+        std::lock_guard<std::mutex> lock(g_core_command_mutex);
+        commands.swap(g_core_commands);
+    }
+    for (const auto& command : commands) {
+        execute_core_command(command);
     }
 }
 
-void resume_core() {
-    g_pause_requested.store(false, std::memory_order_release);
+void cancel_pending_core_commands() {
+    std::deque<std::shared_ptr<CoreCommand>> commands;
+    {
+        std::lock_guard<std::mutex> lock(g_core_command_mutex);
+        commands.swap(g_core_commands);
+    }
+    for (const auto& command : commands) {
+        {
+            std::lock_guard<std::mutex> lock(command->mutex);
+            if (!command->done && !command->running) {
+                command->cancelled = true;
+                command->done = true;
+                command->success = false;
+            }
+        }
+        command->completed.notify_one();
+    }
+}
+
+bool run_core_command(const std::shared_ptr<CoreCommand>& command) {
+    if (g_shutdown_requested.load(std::memory_order_acquire)) return false;
+    if (!g_running.load(std::memory_order_acquire)) {
+        execute_core_command(command);
+    } else {
+        {
+            std::lock_guard<std::mutex> lock(g_core_command_mutex);
+            if (!g_running.load(std::memory_order_acquire)) return false;
+            g_core_commands.push_back(command);
+        }
+        std::unique_lock<std::mutex> lock(command->mutex);
+        const bool completed = command->completed.wait_for(
+            lock, std::chrono::seconds(1), [&command] { return command->done; });
+        if (!completed) {
+            if (!command->running) command->cancelled = true;
+            return false;
+        }
+        if (!command->success || command->cancelled) return false;
+    }
+    std::lock_guard<std::mutex> lock(command->mutex);
+    return command->success && !command->cancelled;
 }
 
 void unload_core_locked(JNIEnv *env) {
     g_running.store(false);
     if (g_thread.joinable()) g_thread.join();
+    cancel_pending_core_commands();
     invalidate_present_state();
     if (g_loaded) {
         if (fn_unload_game) fn_unload_game();
@@ -602,8 +732,6 @@ void unload_core_locked(JNIEnv *env) {
     g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
     g_shutdown_requested.store(false);
     g_paused.store(false, std::memory_order_relaxed);
-    g_pause_requested.store(false);
-    g_emu_busy.store(false);
     g_fast_forward.store(false);
     g_frame_skip.store(0);
     g_audio_ok = true;
@@ -614,6 +742,11 @@ void unload_core_locked(JNIEnv *env) {
 void run_loop() {
     JNIEnv *env = jni_env();
     if (!env) {
+        {
+            std::lock_guard<std::mutex> lock(g_core_command_mutex);
+            g_running.store(false);
+        }
+        cancel_pending_core_commands();
         ALOGE("failed to attach emulation thread");
         return;
     }
@@ -625,23 +758,30 @@ void run_loop() {
     ALOGI("emulation thread started (%.3f fps)", fps);
 
     while (g_running.load(std::memory_order_relaxed)) {
-        if (g_paused.load(std::memory_order_relaxed) ||
-            g_pause_requested.load(std::memory_order_relaxed)) {
+        if (g_shutdown_requested.load(std::memory_order_relaxed)) {
+            ALOGI("core requested shutdown");
+            break;
+        }
+        drain_core_commands();
+        if (g_shutdown_requested.load(std::memory_order_relaxed)) {
+            ALOGI("core requested shutdown");
+            break;
+        }
+
+        if (g_paused.load(std::memory_order_relaxed)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             next_frame = std::chrono::steady_clock::now() + frame_duration;
             continue;
         }
 
-        // Mark the busy window so reset/serialize calls can wait for a safe
-        // point between retro_run() invocations (see wait_core_idle()).
-        g_emu_busy.store(true, std::memory_order_release);
         fn_run();
-        g_emu_busy.store(false, std::memory_order_release);
 
+        if (!g_running.load(std::memory_order_relaxed)) break;
         if (g_shutdown_requested.load(std::memory_order_relaxed)) {
             ALOGI("core requested shutdown");
             break;
         }
+        drain_core_commands();
 
         if (g_frame_ready && g_bridge_obj && g_mid_video && g_draw_buf &&
             g_present_buf && g_draw_ptr && g_present_ptr) {
@@ -702,7 +842,11 @@ void run_loop() {
         }
     }
 
-    g_running.store(false);
+    {
+        std::lock_guard<std::mutex> lock(g_core_command_mutex);
+        g_running.store(false);
+    }
+    cancel_pending_core_commands();
     if (g_vm) g_vm->DetachCurrentThread();
 }
 
@@ -851,6 +995,7 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
     }
     if (g_running.load()) return JNI_TRUE;
     if (g_thread.joinable()) g_thread.join();
+    cancel_pending_core_commands();
     invalidate_present_state();
 
     if (g_bridge_obj) {
@@ -886,7 +1031,6 @@ Java_com_onememu_app_core_OnememuNative_nativeStartGame(JNIEnv *env,
 
     g_shutdown_requested.store(false);
     g_paused.store(false, std::memory_order_relaxed);
-    g_pause_requested.store(false);
     g_running.store(true);
     try {
         g_thread = std::thread(run_loop);
@@ -904,6 +1048,7 @@ Java_com_onememu_app_core_OnememuNative_nativeStopGame(JNIEnv * /*env*/,
     std::lock_guard<std::mutex> lock(g_state_mutex);
     g_running.store(false);
     if (g_thread.joinable()) g_thread.join();
+    cancel_pending_core_commands();
     invalidate_present_state();
 }
 
@@ -943,11 +1088,7 @@ Java_com_onememu_app_core_OnememuNative_nativeReset(JNIEnv * /*env*/,
                                                     jobject /*thiz*/) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     if (!g_loaded || !fn_reset) return;
-    // Calling retro_reset() while the emulation thread is inside retro_run()
-    // races the core's internals and crashes it; wait for a safe point.
-    wait_core_idle();
-    fn_reset();
-    resume_core();
+    run_core_command(std::make_shared<CoreCommand>(CoreCommandType::Reset));
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -978,25 +1119,15 @@ Java_com_onememu_app_core_OnememuNative_nativeSerializeState(JNIEnv *env,
     std::lock_guard<std::mutex> lock(g_state_mutex);
     if (!g_loaded || !fn_serialize_size || !fn_serialize) return nullptr;
 
-    const bool was_running = g_running.load();
-    if (was_running) {
-        // Serialize only while the emulation thread is between retro_run()
-        // calls; the old 40 ms sleep heuristic could still race the core.
-        wait_core_idle();
+    auto command = std::make_shared<CoreCommand>(CoreCommandType::Serialize);
+    if (!run_core_command(command) || command->output.empty()) return nullptr;
+
+    const size_t size = command->output.size();
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(size));
+    if (result) {
+        env->SetByteArrayRegion(result, 0, static_cast<jsize>(size),
+                                reinterpret_cast<const jbyte *>(command->output.data()));
     }
-    jbyteArray result = nullptr;
-    const size_t size = fn_serialize_size();
-    if (size > 0 && size < (64u << 20)) {
-        std::vector<uint8_t> buffer(size);
-        if (fn_serialize(buffer.data(), size)) {
-            result = env->NewByteArray(static_cast<jsize>(size));
-            if (result) {
-                env->SetByteArrayRegion(result, 0, static_cast<jsize>(size),
-                                        reinterpret_cast<const jbyte *>(buffer.data()));
-            }
-        }
-    }
-    if (was_running) resume_core();
     return result;
 }
 
@@ -1009,17 +1140,14 @@ Java_com_onememu_app_core_OnememuNative_nativeUnserializeState(JNIEnv *env,
 
     const jsize len = env->GetArrayLength(data);
     if (len <= 0) return JNI_FALSE;
-    std::vector<uint8_t> buffer(static_cast<size_t>(len));
-    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte *>(buffer.data()));
-
-    const bool was_running = g_running.load();
-    if (was_running) {
-        // Same core-idle handshake as serialization.
-        wait_core_idle();
+    auto command = std::make_shared<CoreCommand>(CoreCommandType::Unserialize);
+    command->input.resize(static_cast<size_t>(len));
+    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte *>(command->input.data()));
+    if (env->ExceptionCheck()) {
+        clear_exception(env);
+        return JNI_FALSE;
     }
-    const bool ok = fn_unserialize(buffer.data(), static_cast<size_t>(len));
-    if (was_running) resume_core();
-    return ok ? JNI_TRUE : JNI_FALSE;
+    return run_core_command(command) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
@@ -1028,14 +1156,14 @@ Java_com_onememu_app_core_OnememuNative_nativeSaveSram(JNIEnv *env,
     std::lock_guard<std::mutex> lock(g_state_mutex);
     if (!g_loaded || !fn_get_memory_data || !fn_get_memory_size) return nullptr;
 
-    void *data = fn_get_memory_data(RETRO_MEMORY_SAVE_RAM);
-    const size_t size = fn_get_memory_size(RETRO_MEMORY_SAVE_RAM);
-    if (!data || size == 0 || size > (64u << 20)) return nullptr;
+    auto command = std::make_shared<CoreCommand>(CoreCommandType::SaveSram);
+    if (!run_core_command(command) || command->output.empty()) return nullptr;
 
+    const size_t size = command->output.size();
     jbyteArray result = env->NewByteArray(static_cast<jsize>(size));
     if (result) {
         env->SetByteArrayRegion(result, 0, static_cast<jsize>(size),
-                                static_cast<const jbyte *>(data));
+                                reinterpret_cast<const jbyte *>(command->output.data()));
     }
     return result;
 }
@@ -1047,13 +1175,14 @@ Java_com_onememu_app_core_OnememuNative_nativeLoadSram(JNIEnv *env,
     std::lock_guard<std::mutex> lock(g_state_mutex);
     if (!g_loaded || !fn_get_memory_data || !fn_get_memory_size || !data) return JNI_FALSE;
 
-    void *dst = fn_get_memory_data(RETRO_MEMORY_SAVE_RAM);
-    const size_t size = fn_get_memory_size(RETRO_MEMORY_SAVE_RAM);
-    if (!dst || size == 0) return JNI_FALSE;
-
-    jsize len = env->GetArrayLength(data);
+    const jsize len = env->GetArrayLength(data);
     if (len <= 0) return JNI_FALSE;
-    if (static_cast<size_t>(len) > size) len = static_cast<jsize>(size);
-    env->GetByteArrayRegion(data, 0, len, static_cast<jbyte *>(dst));
-    return JNI_TRUE;
+    auto command = std::make_shared<CoreCommand>(CoreCommandType::LoadSram);
+    command->input.resize(static_cast<size_t>(len));
+    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte *>(command->input.data()));
+    if (env->ExceptionCheck()) {
+        clear_exception(env);
+        return JNI_FALSE;
+    }
+    return run_core_command(command) ? JNI_TRUE : JNI_FALSE;
 }
