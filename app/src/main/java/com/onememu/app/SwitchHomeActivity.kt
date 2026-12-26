@@ -93,8 +93,8 @@ class SwitchHomeActivity : ComponentActivity() {
         CrashReportDialog.showStored(this)
         hideStatusBar()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        connectivity.registerDefaultNetworkCallback(wifiCallback)
-        setWifi()
+        runCatching { connectivity.registerDefaultNetworkCallback(wifiCallback) }
+        runCatching { setWifi() }
         reload()
         home.requestFocus()
     }
@@ -263,8 +263,10 @@ class SwitchHomeActivity : ComponentActivity() {
 
     private fun setWifi() {
         if (!::home.isInitialized) return
-        val caps = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
-        val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val online = runCatching {
+            val caps = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        }.getOrDefault(false)
         home.post {
             home.wifi = online
             home.invalidate()

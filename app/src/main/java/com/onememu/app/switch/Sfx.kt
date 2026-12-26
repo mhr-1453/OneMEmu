@@ -23,7 +23,9 @@ class Sfx {
     var enabled = true
 
     init {
-        for (k in Kind.entries) tracks[k] = build(SfxSynth.render(k))
+        for (k in Kind.entries) {
+            runCatching { tracks[k] = build(SfxSynth.render(k)) }
+        }
     }
 
     fun play(kind: Kind) {
@@ -36,7 +38,9 @@ class Sfx {
         }
     }
 
-    fun release() = tracks.values.forEach { it.release() }
+    fun release() {
+        tracks.values.forEach { track -> runCatching { track.release() } }
+    }
 
     private fun build(pcm: FloatArray): AudioTrack {
         val data = ShortArray(pcm.size) { (pcm[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }

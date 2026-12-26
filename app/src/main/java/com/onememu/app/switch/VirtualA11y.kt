@@ -54,7 +54,7 @@ class VirtualA11y(
     private var focused = NONE
     private var hovered = NONE
 
-    val enabled get() = am.isEnabled
+    val enabled get() = am?.isEnabled == true
 
     private fun visible(): List<Item> {
         val w = host.width.toFloat()
@@ -168,20 +168,20 @@ class VirtualA11y(
 
     /** What is on screen changed (new page, popup, reload): readers re-read the tree. */
     fun treeChanged() {
-        if (!am.isEnabled) return
+        if (!enabled) return
         if (focused != NONE && find(focused) == null) focused = NONE
         send(HOST_VIEW_ID, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)
     }
 
     /** The launcher's own cursor moved (d-pad, gamepad) to item [id]: announce it. */
     fun cursorMoved(id: Int) {
-        if (!am.isEnabled || find(id) == null) return
+        if (!enabled || find(id) == null) return
         send(id, AccessibilityEvent.TYPE_VIEW_FOCUSED)
     }
 
     /** Call from the host's dispatchHoverEvent; true when touch exploration consumed it. */
     fun hover(e: MotionEvent): Boolean {
-        if (!am.isEnabled || !am.isTouchExplorationEnabled) return false
+        if (!enabled || am?.isTouchExplorationEnabled != true) return false
         val id = when (e.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE ->
                 visible().lastOrNull { it.bounds.contains(e.x, e.y) }?.id ?: NONE
@@ -197,7 +197,7 @@ class VirtualA11y(
     }
 
     private fun send(id: Int, type: Int, changeTypes: Int = 0) {
-        if (!am.isEnabled) return
+        if (!enabled) return
         val parent = host.parent ?: return
         val ev = AccessibilityEvent(type)
         ev.packageName = host.context.packageName
