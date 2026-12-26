@@ -5,10 +5,7 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
-import android.os.Build
 import android.os.Bundle
-import android.view.View
-import android.view.WindowInsets
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -114,7 +111,6 @@ class MainActivity : ComponentActivity() {
             openSwitchHome()
             return
         }
-        showSystemBars()
         setContent {
             OneMEmuTheme(appTheme) {
                 MainTabsScreen(switchMode = appTheme == AppTheme.SWITCH)
@@ -130,7 +126,6 @@ class MainActivity : ComponentActivity() {
             openSwitchHome()
             return
         }
-        showSystemBars()
         if (newTheme != appTheme) {
             appTheme = newTheme
             setContent {
@@ -138,15 +133,6 @@ class MainActivity : ComponentActivity() {
                     MainTabsScreen(switchMode = appTheme == AppTheme.SWITCH)
                 }
             }
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun showSystemBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.show(WindowInsets.Type.systemBars())
-        } else {
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         }
     }
 

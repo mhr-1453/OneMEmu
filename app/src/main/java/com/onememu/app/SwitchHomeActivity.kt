@@ -89,7 +89,7 @@ class SwitchHomeActivity : ComponentActivity() {
         )
         setContentView(home)
         CrashReportDialog.showStored(this)
-        hideSystemBars()
+        hideStatusBar()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         runCatching { connectivity.registerDefaultNetworkCallback(wifiCallback) }
         runCatching { setWifi() }
@@ -103,13 +103,11 @@ class SwitchHomeActivity : ComponentActivity() {
             openMain()
             return
         }
-        hideSystemBars()
         if (::home.isInitialized) home.resume()
     }
 
     override fun onPause() {
         if (::home.isInitialized) home.pause()
-        showSystemBars()
         super.onPause()
     }
 
@@ -133,24 +131,11 @@ class SwitchHomeActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun hideSystemBars() {
+    private fun hideStatusBar() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.hide(
-                WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
-            )
+            window.insetsController?.hide(WindowInsets.Type.statusBars())
         } else {
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun showSystemBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.show(WindowInsets.Type.systemBars())
-        } else {
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
         }
     }
 
