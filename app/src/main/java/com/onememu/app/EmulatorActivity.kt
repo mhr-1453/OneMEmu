@@ -554,7 +554,7 @@ class EmulatorActivity : AppCompatActivity() {
                 (20 * density).toInt(),
                 (16 * density).toInt()
             )
-            elevation = 24 * density
+            elevation = 0f
             background = GradientDrawable().apply {
                 setColor(Color.rgb(18, 18, 24))
                 cornerRadii = floatArrayOf(
@@ -725,6 +725,16 @@ class EmulatorActivity : AppCompatActivity() {
         toast(if (muted) "Ses kapatıldı" else "Ses açıldı")
     }
 
+    private fun styleDialog(dialog: AlertDialog) {
+        val density = resources.displayMetrics.density
+        dialog.window?.setBackgroundDrawable(
+            GradientDrawable().apply {
+                setColor(Color.rgb(25, 27, 32))
+                cornerRadius = 28 * density
+            }
+        )
+    }
+
     private fun showStateSlots(save: Boolean) {
         val density = resources.displayMetrics.density
         val displayedBitmaps = mutableListOf<Bitmap>()
@@ -768,6 +778,7 @@ class EmulatorActivity : AppCompatActivity() {
             .setView(container)
             .setNegativeButton("Kapat", null)
             .create()
+        styleDialog(dialog)
         dialog.setOnDismissListener {
             displayedImages.forEach { it.setImageBitmap(null) }
             displayedBitmaps.forEach { bitmap ->
@@ -1064,6 +1075,7 @@ class EmulatorActivity : AppCompatActivity() {
             .setView(container)
             .setNegativeButton("Kapat", null)
             .create()
+        styleDialog(dialog)
         dialog.setOnDismissListener { rowUpdaters.clear() }
         dialog.show()
         loadReadyCheats(status, list, cheatScroll, density, rowUpdaters, manualCheatCodes)
@@ -1304,7 +1316,7 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun showErrorDialog(title: String, message: String, code: String, finishOnClose: Boolean) {
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage("$message\n\nHata kodu: $code")
             .setCancelable(false)
@@ -1321,7 +1333,9 @@ class EmulatorActivity : AppCompatActivity() {
             .setNegativeButton("Kapat") { _, _ ->
                 if (finishOnClose) finish()
             }
-            .show()
+            .create()
+        styleDialog(dialog)
+        dialog.show()
     }
 
     private fun goImmersive() {
