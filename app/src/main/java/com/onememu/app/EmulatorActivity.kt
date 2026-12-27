@@ -983,17 +983,15 @@ class EmulatorActivity : AppCompatActivity() {
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val listHeight = (resources.displayMetrics.heightPixels * 0.35f).toInt()
-            .coerceAtLeast((120 * density).toInt())
-        container.addView(
-            ScrollView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    listHeight
-                )
-                addView(list)
-            }
-        )
+        val cheatScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            visibility = View.GONE
+            addView(list)
+        }
+        container.addView(cheatScroll)
         val input = EditText(this).apply {
             hint = "Özel cheat kodu"
             setSingleLine(true)
@@ -1019,8 +1017,9 @@ class EmulatorActivity : AppCompatActivity() {
                     manualCheatCodes.clear()
                     list.removeAllViews()
                     rowUpdaters.clear()
+                    updateCheatScroll(cheatScroll, 0, density)
                     status.text = "Hileler sıfırlandı. Hazır hileler yükleniyor…"
-                    loadReadyCheats(status, list, density, rowUpdaters, manualCheatCodes)
+                    loadReadyCheats(status, list, cheatScroll, density, rowUpdaters, manualCheatCodes)
                 } else {
                     status.text = "Cheat desteklenmiyor"
                 }
@@ -1050,6 +1049,7 @@ class EmulatorActivity : AppCompatActivity() {
                             }
                         )
                     }
+                    updateCheatScroll(cheatScroll, list.childCount, density)
                     input.text.clear()
                     status.text = "Hile eklendi"
                 } else {
@@ -1066,18 +1066,33 @@ class EmulatorActivity : AppCompatActivity() {
             .create()
         dialog.setOnDismissListener { rowUpdaters.clear() }
         dialog.show()
-        loadReadyCheats(status, list, density, rowUpdaters, manualCheatCodes)
+        loadReadyCheats(status, list, cheatScroll, density, rowUpdaters, manualCheatCodes)
+    }
+
+    private fun updateCheatScroll(scroll: ScrollView, rowCount: Int, density: Float) {
+        if (rowCount == 0) {
+            scroll.visibility = View.GONE
+            return
+        }
+        val maxHeight = (resources.displayMetrics.heightPixels * 0.35f).toInt()
+            .coerceAtLeast((120 * density).toInt())
+        val desiredHeight = (rowCount * (104 * density).toInt()).coerceAtMost(maxHeight)
+        scroll.layoutParams.height = desiredHeight
+        scroll.visibility = View.VISIBLE
+        scroll.requestLayout()
     }
 
     private fun loadReadyCheats(
         status: TextView,
         list: LinearLayout,
+        scroll: ScrollView,
         density: Float,
         rowUpdaters: MutableMap<String, MutableList<() -> Unit>>,
         manualCheatCodes: List<String>
     ) {
         val platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
         if (platform == null) {
+            updateCheatScroll(scroll, 0, density)
             status.text = "Bu platform için cheat veritabanı yok"
             return
         }
@@ -1125,9 +1140,11 @@ class EmulatorActivity : AppCompatActivity() {
                             )
                         }
                     }
+                    updateCheatScroll(scroll, list.childCount, density)
                 }
             } catch (error: Exception) {
                 mainHandler.post {
+                    updateCheatScroll(scroll, 0, density)
                     status.text = "Veritabanına ulaşılamadı: ${error.message ?: "bilinmeyen hata"}"
                 }
             }
