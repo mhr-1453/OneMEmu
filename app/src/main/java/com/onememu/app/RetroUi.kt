@@ -578,7 +578,7 @@ internal fun RetroNavigationRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Tab.entries.filterNot { it == Tab.Recents }.forEach { entry ->
+        Tab.entries.filterNot { it == Tab.Search || it == Tab.Recents }.forEach { entry ->
             RetroNavIcon(
                 icon = entry.icon,
                 label = entry.label,
