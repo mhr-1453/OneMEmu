@@ -6,6 +6,6 @@ enum class AppTheme(val id: String, val label: String) {
 
     companion object {
         fun fromId(id: String?): AppTheme =
-            entries.firstOrNull { it.id == id } ?: ONEMEMU
+            entries.firstOrNull { it.id == id && it != SWITCH } ?: ONEMEMU
     }
 }

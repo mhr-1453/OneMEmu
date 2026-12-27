@@ -381,7 +381,7 @@ private fun ThemeSettings(
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SettingsCard("Arayüz teması") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTheme.entries.forEach { option ->
+                AppTheme.entries.filterNot { it == AppTheme.SWITCH }.forEach { option ->
                     SettingsChip(
                         label = option.label,
                         selected = theme == option,
@@ -391,11 +391,7 @@ private fun ThemeSettings(
                 }
             }
             Text(
-                if (theme == AppTheme.SWITCH) {
-                    "OneMEmu Switch: yatay oyun kartları, alt simge menüsü ve konsol kartlarıyla Switch ana menüsü tarzı."
-                } else {
-                    "Yeşil vurgulu nötr koyu OneMEmu teması."
-                },
+                "Yeşil vurgulu nötr koyu OneMEmu teması.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )

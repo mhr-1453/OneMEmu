@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -535,10 +536,13 @@ class EmulatorActivity : AppCompatActivity() {
     private fun toggleMenuPanel() {
         if (menuPanel != null) {
             hideMenuPanel()
+            setMenuPaused(false)
             return
         }
         val density = resources.displayMetrics.density
-        val panelWidth = (resources.displayMetrics.widthPixels * 0.52f).toInt()
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val widthFraction = if (portrait) 0.78f else 0.52f
+        val panelWidth = (resources.displayMetrics.widthPixels * widthFraction).toInt()
             .coerceAtLeast((320 * density).toInt())
             .coerceAtMost(resources.displayMetrics.widthPixels)
         val panel = LinearLayout(this).apply {
@@ -625,11 +629,28 @@ class EmulatorActivity : AppCompatActivity() {
         addMenuItem(content, android.R.drawable.ic_menu_compass, "Hileler") { showCheats() }
         rootView.addView(panel)
         menuPanel = panel
+        setMenuPaused(true)
     }
 
     private fun hideMenuPanel() {
         menuPanel?.let { rootView.removeView(it) }
         menuPanel = null
+    }
+
+    private fun setMenuPaused(paused: Boolean) {
+        if (!running) return
+        OnememuNative.nativeSetPaused(paused)
+        synchronized(audioLock) {
+            try {
+                if (paused) {
+                    audioTrack?.pause()
+                } else if (audioEnabled) {
+                    if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
+                    audioTrack?.play()
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun addMenuItem(
@@ -709,7 +730,7 @@ class EmulatorActivity : AppCompatActivity() {
         audioEnabled = !muted
         Settings.setAudioEnabled(this, audioEnabled)
         synchronized(audioLock) {
-            if (audioEnabled) {
+            if (audioEnabled && menuPanel == null) {
                 if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
                 try {
                     audioTrack?.play()
