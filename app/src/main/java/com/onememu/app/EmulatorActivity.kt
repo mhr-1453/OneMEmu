@@ -538,8 +538,8 @@ class EmulatorActivity : AppCompatActivity() {
             return
         }
         val density = resources.displayMetrics.density
-        val panelWidth = (resources.displayMetrics.widthPixels * 0.45f).toInt()
-            .coerceAtLeast((280 * density).toInt())
+        val panelWidth = (resources.displayMetrics.widthPixels * 0.52f).toInt()
+            .coerceAtLeast((320 * density).toInt())
             .coerceAtMost(resources.displayMetrics.widthPixels)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -549,10 +549,10 @@ class EmulatorActivity : AppCompatActivity() {
                 Gravity.END
             )
             setPadding(
+                (20 * density).toInt(),
                 (16 * density).toInt(),
-                (12 * density).toInt(),
-                (16 * density).toInt(),
-                (12 * density).toInt()
+                (20 * density).toInt(),
+                (16 * density).toInt()
             )
             elevation = 24 * density
             background = GradientDrawable().apply {
@@ -565,6 +565,17 @@ class EmulatorActivity : AppCompatActivity() {
                 )
             }
         }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            addView(content)
+        }
+        panel.addView(scroll)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -576,42 +587,42 @@ class EmulatorActivity : AppCompatActivity() {
             setColorFilter(Color.WHITE)
             contentDescription = "Kapat"
             layoutParams = LinearLayout.LayoutParams(
-                (28 * density).toInt(),
-                (28 * density).toInt()
+                (32 * density).toInt(),
+                (32 * density).toInt()
             )
             setOnClickListener { toggleMenuPanel() }
         }
         val title = TextView(this).apply {
             text = "Oyun Menüsü"
             setTextColor(Color.WHITE)
-            textSize = 20f
+            textSize = 24f
             setPadding((12 * density).toInt(), 0, 0, 0)
         }
         header.addView(close)
         header.addView(title)
-        panel.addView(header)
-        addMenuItem(panel, android.R.drawable.ic_menu_save, "Kaydet") { showStateSlots(true) }
-        addMenuItem(panel, android.R.drawable.ic_menu_revert, "Yükle") { showStateSlots(false) }
-        addMenuItem(panel, android.R.drawable.ic_menu_close_clear_cancel, "Çık") { finish() }
-        addMenuItem(panel, android.R.drawable.ic_menu_rotate, "Yeniden başlat") {
+        content.addView(header)
+        addMenuItem(content, android.R.drawable.ic_menu_save, "Kaydet") { showStateSlots(true) }
+        addMenuItem(content, android.R.drawable.ic_menu_revert, "Yükle") { showStateSlots(false) }
+        addMenuItem(content, android.R.drawable.ic_menu_close_clear_cancel, "Çık") { finish() }
+        addMenuItem(content, android.R.drawable.ic_menu_rotate, "Yeniden başlat") {
             OnememuNative.nativeReset()
             toast("Oyun yeniden başlatıldı")
         }
-        addMenuToggle(panel, android.R.drawable.ic_menu_set_as, "Sesi Kapat", !audioEnabled) { muted ->
+        addMenuToggle(content, android.R.drawable.ic_menu_set_as, "Sesi Kapat", !audioEnabled) { muted ->
             setAudioMuted(muted)
         }
-        addMenuToggle(panel, android.R.drawable.ic_media_ff, "Hızlı-Ileri", fastForward) { enabled ->
+        addMenuToggle(content, android.R.drawable.ic_media_ff, "Hızlı-Ileri", fastForward) { enabled ->
             fastForward = enabled
             OnememuNative.nativeSetFastForward(enabled)
             toast(if (enabled) "Hızlı ileri açık" else "Hızlı ileri kapalı")
         }
-        addMenuItem(panel, android.R.drawable.ic_menu_preferences, "Kontrolleri düzenle") {
+        addMenuItem(content, android.R.drawable.ic_menu_preferences, "Kontrolleri düzenle") {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        addMenuItem(panel, android.R.drawable.ic_menu_info_details, "Ayarlar") {
+        addMenuItem(content, android.R.drawable.ic_menu_info_details, "Ayarlar") {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        addMenuItem(panel, android.R.drawable.ic_menu_compass, "Hileler") { showCheats() }
+        addMenuItem(content, android.R.drawable.ic_menu_compass, "Hileler") { showCheats() }
         rootView.addView(panel)
         menuPanel = panel
     }
@@ -631,15 +642,15 @@ class EmulatorActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (10 * density).toInt(), 0, (10 * density).toInt())
+            setPadding(0, (14 * density).toInt(), 0, (14 * density).toInt())
         }
         row.addView(
             ImageView(this).apply {
                 setImageResource(iconRes)
                 setColorFilter(Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(
-                    (24 * density).toInt(),
-                    (24 * density).toInt()
+                    (28 * density).toInt(),
+                    (28 * density).toInt()
                 ).apply { marginEnd = (16 * density).toInt() }
             }
         )
@@ -647,7 +658,7 @@ class EmulatorActivity : AppCompatActivity() {
             TextView(this).apply {
                 text = title
                 setTextColor(Color.WHITE)
-                textSize = 16f
+                textSize = 20f
             }
         )
         row.setOnClickListener { onClick() }
@@ -665,15 +676,15 @@ class EmulatorActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (10 * density).toInt(), 0, (10 * density).toInt())
+            setPadding(0, (14 * density).toInt(), 0, (14 * density).toInt())
         }
         row.addView(
             ImageView(this).apply {
                 setImageResource(iconRes)
                 setColorFilter(Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(
-                    (24 * density).toInt(),
-                    (24 * density).toInt()
+                    (28 * density).toInt(),
+                    (28 * density).toInt()
                 ).apply { marginEnd = (16 * density).toInt() }
             }
         )
@@ -681,7 +692,7 @@ class EmulatorActivity : AppCompatActivity() {
             TextView(this).apply {
                 text = title
                 setTextColor(Color.WHITE)
-                textSize = 16f
+                textSize = 20f
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
@@ -716,53 +727,95 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun showStateSlots(save: Boolean) {
         val density = resources.displayMetrics.density
+        val displayedBitmaps = mutableListOf<Bitmap>()
+        val displayedImages = mutableListOf<ImageView>()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                (20 * density).toInt(),
-                (20 * density).toInt(),
-                (20 * density).toInt(),
-                (20 * density).toInt()
+                (24 * density).toInt(),
+                (24 * density).toInt(),
+                (24 * density).toInt(),
+                (24 * density).toInt()
             )
             background = GradientDrawable().apply {
                 setColor(Color.rgb(25, 27, 32))
-                cornerRadius = 24 * density
+                cornerRadius = 28 * density
             }
         }
         container.addView(
             TextView(this).apply {
-                text = if (save) "← Kaydet" else "← Yükle"
+                text = if (save) "Kaydet" else "Yükle"
                 setTextColor(Color.WHITE)
-                textSize = 20f
-                setPadding(0, 0, 0, (16 * density).toInt())
+                textSize = 24f
+                setPadding(0, 0, 0, (20 * density).toInt())
+            }
+        )
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val scrollHeight = (resources.displayMetrics.heightPixels * 0.40f).toInt()
+            .coerceAtLeast((160 * density).toInt())
+        container.addView(
+            ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    scrollHeight
+                )
+                addView(rows)
             }
         )
         val dialog = AlertDialog.Builder(this)
             .setView(container)
             .setNegativeButton("Kapat", null)
             .create()
+        dialog.setOnDismissListener {
+            displayedImages.forEach { it.setImageBitmap(null) }
+            displayedBitmaps.forEach { bitmap ->
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+            displayedBitmaps.clear()
+            displayedImages.clear()
+        }
         (1..4).forEach { slot ->
             val file = stateFile(slot)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+                setPadding(
+                    (12 * density).toInt(),
+                    (10 * density).toInt(),
+                    (12 * density).toInt(),
+                    (10 * density).toInt()
+                )
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(36, 39, 46))
+                    cornerRadius = 16 * density
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (8 * density).toInt() }
             }
             val image = ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    (96 * density).toInt(),
-                    (72 * density).toInt()
+                    (120 * density).toInt(),
+                    (90 * density).toInt()
                 )
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackgroundColor(Color.rgb(36, 39, 46))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(24, 26, 31))
+                    cornerRadius = 12 * density
+                }
                 val thumbnail = thumbnailFile(slot)
                 val decoded = if (thumbnail.exists()) {
                     BitmapFactory.decodeFile(thumbnail.absolutePath)
                 } else {
-                    currentThumbnail()
+                    null
                 }
-                if (decoded != null) {
-                    setImageBitmap(decoded)
+                val displayBitmap = decoded ?: currentThumbnail()
+                if (displayBitmap != null) {
+                    displayedBitmaps.add(displayBitmap)
+                    setImageBitmap(displayBitmap)
                 } else {
                     setImageResource(android.R.drawable.ic_menu_gallery)
                     setColorFilter(Color.DKGRAY)
@@ -775,13 +828,13 @@ class EmulatorActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     1f
                 )
-                setPadding((12 * density).toInt(), 0, 0, 0)
+                setPadding((16 * density).toInt(), 0, 0, 0)
             }
             texts.addView(
                 TextView(this).apply {
                     text = "Durum $slot"
                     setTextColor(Color.WHITE)
-                    textSize = 16f
+                    textSize = 18f
                 }
             )
             texts.addView(
@@ -793,17 +846,18 @@ class EmulatorActivity : AppCompatActivity() {
                         "Boş"
                     }
                     setTextColor(Color.LTGRAY)
-                    textSize = 13f
+                    textSize = 14f
                     setPadding(0, (4 * density).toInt(), 0, 0)
                 }
             )
+            displayedImages.add(image)
             row.addView(image)
             row.addView(texts)
             row.setOnClickListener {
                 if (save) saveState(slot) else loadState(slot)
                 dialog.dismiss()
             }
-            container.addView(row)
+            rows.addView(row)
         }
         dialog.show()
     }
@@ -817,8 +871,11 @@ class EmulatorActivity : AppCompatActivity() {
         val source = synchronized(bitmapLock) {
             bitmap?.let { Bitmap.createBitmap(it) }
         } ?: return null
+        val density = resources.displayMetrics.density
+        val width = (120 * density).toInt().coerceAtLeast(160)
+        val height = (90 * density).toInt().coerceAtLeast(120)
         return try {
-            Bitmap.createScaledBitmap(source, 96, 72, true).also { thumbnail ->
+            Bitmap.createScaledBitmap(source, width, height, true).also { thumbnail ->
                 if (thumbnail !== source) source.recycle()
             }
         } catch (_: Exception) {
@@ -833,7 +890,10 @@ class EmulatorActivity : AppCompatActivity() {
                 bitmap?.let { Bitmap.createBitmap(it) }
             } ?: return
             try {
-                val thumbnail = Bitmap.createScaledBitmap(source, 160, 120, true)
+                val density = resources.displayMetrics.density
+                val width = (120 * density).toInt().coerceAtLeast(160)
+                val height = (90 * density).toInt().coerceAtLeast(120)
+                val thumbnail = Bitmap.createScaledBitmap(source, width, height, true)
                 thumbnailFile(slot).outputStream().use { output ->
                     thumbnail.compress(Bitmap.CompressFormat.JPEG, 80, output)
                 }
@@ -880,30 +940,34 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun showCheats() {
         val density = resources.displayMetrics.density
+        val gameTitle = GameLibrary.load(this).firstOrNull { it.path == romPath }?.title
+            ?: File(romPath).nameWithoutExtension
+        val rowUpdaters = mutableMapOf<String, MutableList<() -> Unit>>()
+        val manualCheatCodes = mutableListOf<String>()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                (20 * density).toInt(),
-                (20 * density).toInt(),
-                (20 * density).toInt(),
-                (20 * density).toInt()
+                (24 * density).toInt(),
+                (24 * density).toInt(),
+                (24 * density).toInt(),
+                (24 * density).toInt()
             )
             background = GradientDrawable().apply {
                 setColor(Color.rgb(25, 27, 32))
-                cornerRadius = 24 * density
+                cornerRadius = 28 * density
             }
         }
         container.addView(
             TextView(this).apply {
-                text = "Hileler • ${File(romPath).nameWithoutExtension}"
+                text = "Hileler • $gameTitle"
                 setTextColor(Color.WHITE)
-                textSize = 20f
+                textSize = 24f
             }
         )
         val status = TextView(this).apply {
             text = "Hazır hileler yükleniyor…"
             setTextColor(Color.LTGRAY)
-            textSize = 13f
+            textSize = 14f
             setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
         }
         container.addView(status)
@@ -911,7 +975,7 @@ class EmulatorActivity : AppCompatActivity() {
             TextView(this).apply {
                 text = "Tüm oyunları tara"
                 setTextColor(Color.rgb(191, 247, 54))
-                textSize = 14f
+                textSize = 15f
                 setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
                 setOnClickListener { scanAllGames(status) }
             }
@@ -919,11 +983,13 @@ class EmulatorActivity : AppCompatActivity() {
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        val listHeight = (resources.displayMetrics.heightPixels * 0.35f).toInt()
+            .coerceAtLeast((120 * density).toInt())
         container.addView(
             ScrollView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    (300 * density).toInt()
+                    listHeight
                 )
                 addView(list)
             }
@@ -934,6 +1000,7 @@ class EmulatorActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
+            setTextSize(16f)
             setPadding(0, (12 * density).toInt(), 0, (12 * density).toInt())
         }
         container.addView(input)
@@ -944,12 +1011,16 @@ class EmulatorActivity : AppCompatActivity() {
         val reset = Button(this).apply {
             text = "Tümünü sıfırla"
             setTextColor(Color.WHITE)
+            setTextSize(14f)
             setOnClickListener {
                 if (OnememuNative.nativeCheatReset()) {
                     cheatCodes.clear()
                     cheatEnabled.clear()
-                    status.text = "Hileler sıfırlandı"
-                    loadReadyCheats(status, list, density)
+                    manualCheatCodes.clear()
+                    list.removeAllViews()
+                    rowUpdaters.clear()
+                    status.text = "Hileler sıfırlandı. Hazır hileler yükleniyor…"
+                    loadReadyCheats(status, list, density, rowUpdaters, manualCheatCodes)
                 } else {
                     status.text = "Cheat desteklenmiyor"
                 }
@@ -959,11 +1030,26 @@ class EmulatorActivity : AppCompatActivity() {
             text = "Ekle"
             setBackgroundColor(Color.rgb(191, 247, 54))
             setTextColor(Color.rgb(11, 11, 20))
+            setTextSize(14f)
             setOnClickListener {
                 val code = input.text.toString().trim()
                 if (code.isEmpty()) {
                     status.text = "Cheat kodu gir"
-                } else if (setCheatEnabled(code, true)) {
+                } else if (setCheatEnabled(code, true, rowUpdaters)) {
+                    if (code !in manualCheatCodes) manualCheatCodes.add(code)
+                    if (rowUpdaters[code].isNullOrEmpty()) {
+                        list.addView(
+                            createCheatRow(
+                                "Özel hile",
+                                code,
+                                true,
+                                density,
+                                rowUpdaters
+                            ) { enabled ->
+                                setCheatEnabled(code, enabled, rowUpdaters)
+                            }
+                        )
+                    }
                     input.text.clear()
                     status.text = "Hile eklendi"
                 } else {
@@ -978,11 +1064,18 @@ class EmulatorActivity : AppCompatActivity() {
             .setView(container)
             .setNegativeButton("Kapat", null)
             .create()
+        dialog.setOnDismissListener { rowUpdaters.clear() }
         dialog.show()
-        loadReadyCheats(status, list, density)
+        loadReadyCheats(status, list, density, rowUpdaters, manualCheatCodes)
     }
 
-    private fun loadReadyCheats(status: TextView, list: LinearLayout, density: Float) {
+    private fun loadReadyCheats(
+        status: TextView,
+        list: LinearLayout,
+        density: Float,
+        rowUpdaters: MutableMap<String, MutableList<() -> Unit>>,
+        manualCheatCodes: List<String>
+    ) {
         val platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
         if (platform == null) {
             status.text = "Bu platform için cheat veritabanı yok"
@@ -991,22 +1084,43 @@ class EmulatorActivity : AppCompatActivity() {
         loadExecutor.execute {
             try {
                 val cheats = CheatDatabase.findCheats(platform, File(romPath).nameWithoutExtension)
+                    .distinctBy { it.code }
                 mainHandler.post {
-                    if (isFinishing || isDestroyed) return@post
+                    if (isFinishing || isDestroyed || !list.isAttachedToWindow) return@post
                     list.removeAllViews()
-                    if (cheats.isEmpty()) {
+                    rowUpdaters.clear()
+                    val readyCodes = cheats.map { it.code }.toSet()
+                    val manualOnly = manualCheatCodes.filter { it !in readyCodes }
+                    if (cheats.isEmpty() && manualOnly.isEmpty()) {
                         status.text = "Hazır cheat bulunamadı"
                     } else {
-                        status.text = "${cheats.size} hazır cheat bulundu. Uygulamak için dokun."
+                        val summary = mutableListOf<String>()
+                        if (cheats.isNotEmpty()) summary += "${cheats.size} hazır cheat"
+                        if (manualOnly.isNotEmpty()) summary += "${manualOnly.size} özel hile"
+                        status.text = "${summary.joinToString(" • ")}. Aç/kapat için dokun."
                         cheats.forEach { item ->
                             list.addView(
                                 createCheatRow(
                                     item.description,
                                     item.code,
                                     cheatEnabled[item.code] ?: false,
-                                    density
+                                    density,
+                                    rowUpdaters
                                 ) { enabled ->
-                                    setCheatEnabled(item.code, enabled)
+                                    setCheatEnabled(item.code, enabled, rowUpdaters)
+                                }
+                            )
+                        }
+                        manualOnly.forEach { code ->
+                            list.addView(
+                                createCheatRow(
+                                    "Özel hile",
+                                    code,
+                                    cheatEnabled[code] ?: false,
+                                    density,
+                                    rowUpdaters
+                                ) { enabled ->
+                                    setCheatEnabled(code, enabled, rowUpdaters)
                                 }
                             )
                         }
@@ -1047,13 +1161,18 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    private fun setCheatEnabled(code: String, enabled: Boolean): Boolean {
+    private fun setCheatEnabled(
+        code: String,
+        enabled: Boolean,
+        rowUpdaters: MutableMap<String, MutableList<() -> Unit>>
+    ): Boolean {
         val existing = cheatCodes.indexOf(code)
         val isNew = existing < 0
         val index = if (isNew) cheatCodes.size else existing
         if (!OnememuNative.nativeCheatSet(index, enabled, code)) return false
         if (isNew) cheatCodes.add(code)
         cheatEnabled[code] = enabled
+        rowUpdaters[code]?.toList()?.forEach { it() }
         toast(if (enabled) "Hile açıldı" else "Hile kapatıldı")
         return true
     }
@@ -1063,21 +1182,25 @@ class EmulatorActivity : AppCompatActivity() {
         code: String,
         enabled: Boolean,
         density: Float,
+        rowUpdaters: MutableMap<String, MutableList<() -> Unit>>,
         onToggle: (Boolean) -> Boolean
     ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
+                (14 * density).toInt(),
                 (12 * density).toInt(),
-                (10 * density).toInt(),
-                (12 * density).toInt(),
-                (10 * density).toInt()
+                (14 * density).toInt(),
+                (12 * density).toInt()
             )
-            setBackgroundColor(Color.rgb(36, 39, 46))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(36, 39, 46))
+                cornerRadius = 16 * density
+            }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (6 * density).toInt() }
+            ).apply { bottomMargin = (8 * density).toInt() }
         }
         var currentEnabled = enabled
         val header = LinearLayout(this).apply {
@@ -1088,13 +1211,13 @@ class EmulatorActivity : AppCompatActivity() {
             TextView(this).apply {
                 text = description
                 setTextColor(Color.WHITE)
-                textSize = 15f
+                textSize = 17f
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
         val stateText = TextView(this).apply {
             setPadding((8 * density).toInt(), 0, (8 * density).toInt(), 0)
-            textSize = 12f
+            textSize = 13f
         }
         fun updateState() {
             stateText.text = if (currentEnabled) "AÇIK" else "KAPALI"
@@ -1116,6 +1239,16 @@ class EmulatorActivity : AppCompatActivity() {
             }
         }
         toggle.setOnCheckedChangeListener(listener)
+        rowUpdaters.getOrPut(code) { mutableListOf() }.add {
+            val newEnabled = cheatEnabled[code] ?: false
+            if (currentEnabled != newEnabled) {
+                currentEnabled = newEnabled
+                toggle.setOnCheckedChangeListener(null)
+                toggle.isChecked = newEnabled
+                toggle.setOnCheckedChangeListener(listener)
+                updateState()
+            }
+        }
         header.addView(toggle)
         row.addView(header)
         val codeRow = LinearLayout(this).apply {
@@ -1126,7 +1259,7 @@ class EmulatorActivity : AppCompatActivity() {
             TextView(this).apply {
                 text = code
                 setTextColor(Color.rgb(191, 247, 54))
-                textSize = 12f
+                textSize = 13f
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
