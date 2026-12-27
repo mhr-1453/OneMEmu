@@ -63,7 +63,7 @@ class CustomSkinStore(context: Context) {
         try {
             input.use { stream ->
                 ZipInputStream(stream).use { zip ->
-                    val allowed = setOf("skin.json", "overlay.png", "portrait.png", "landscape.png")
+                    val imageExtensions = setOf("png", "webp")
                     val seen = mutableSetOf<String>()
                     var entryCount = 0
                     var totalBytes = 0
@@ -73,7 +73,10 @@ class CustomSkinStore(context: Context) {
                         if (entryCount > MAX_ENTRIES) throw IOException("Paket çok fazla dosya içeriyor")
                         if (entry.isDirectory) continue
                         val name = entry.name
-                        if (name !in allowed) continue
+                        val isMetadata = name == "skin.json"
+                        val isImage = (name.substringAfterLast('.', "").lowercase() in imageExtensions) &&
+                            !name.contains('/') && !name.contains('\\') && !name.contains("..")
+                        if (!isMetadata && !isImage) continue
                         if (!seen.add(name)) throw IOException("Paket içinde tekrar eden dosya var")
                         val destination = File(temporary, name)
                         var entryBytes = 0
@@ -94,7 +97,7 @@ class CustomSkinStore(context: Context) {
                 }
             }
             readSkin(temporary, temporary.name)
-                ?: throw IOException("Geçerli skin.json ve PNG dosyaları gerekli")
+                ?: throw IOException("Geçerli skin.json ve PNG/WebP dosyaları gerekli")
             val finalDirectory = File(root, UUID.randomUUID().toString())
             installed = finalDirectory
             if (!temporary.renameTo(finalDirectory)) {
@@ -112,13 +115,16 @@ class CustomSkinStore(context: Context) {
 
     fun exportPackage(id: String): File {
         val skin = load(id) ?: throw IllegalArgumentException("Skin bulunamadı")
+        val overlayName = imageEntryName("overlay", skin.defaultOverlay)
+        val portraitName = skin.portraitOverlay?.let { imageEntryName("portrait", it) }
+        val landscapeName = skin.landscapeOverlay?.let { imageEntryName("landscape", it) }
         val json = JSONObject()
         json.put("format", 1)
         json.put("name", skin.metadata.name)
         json.put("author", skin.metadata.author)
-        json.put("overlay", "overlay.png")
-        if (skin.portraitOverlay != null) json.put("portrait", "portrait.png")
-        if (skin.landscapeOverlay != null) json.put("landscape", "landscape.png")
+        json.put("overlay", overlayName)
+        if (portraitName != null) json.put("portrait", portraitName)
+        if (landscapeName != null) json.put("landscape", landscapeName)
         val output = File(exportRoot, "skin-${skin.metadata.id}.onememu-skin")
         output.delete()
         output.outputStream().use { fileOutput ->
@@ -126,9 +132,9 @@ class CustomSkinStore(context: Context) {
                 zip.putNextEntry(ZipEntry("skin.json"))
                 zip.write(json.toString().toByteArray())
                 zip.closeEntry()
-                writeEntry(zip, "overlay.png", skin.defaultOverlay)
-                skin.portraitOverlay?.let { writeEntry(zip, "portrait.png", it) }
-                skin.landscapeOverlay?.let { writeEntry(zip, "landscape.png", it) }
+                writeEntry(zip, overlayName, skin.defaultOverlay)
+                skin.portraitOverlay?.let { writeEntry(zip, portraitName!!, it) }
+                skin.landscapeOverlay?.let { writeEntry(zip, landscapeName!!, it) }
             }
         }
         return output
@@ -146,18 +152,18 @@ class CustomSkinStore(context: Context) {
                 .filter { !it.isISOControl() }.trim().take(80).ifBlank { "Özel Skin" }
             val author = json.optString("author", "")
                 .filter { !it.isISOControl() }.trim().take(80)
-            val defaultFile = pngFile(directory, json.optString("overlay", "overlay.png")) ?: return null
+            val defaultFile = imageFile(directory, json.optString("overlay", "overlay.png")) ?: return null
             val portraitName = json.optString("portrait", "")
             val portraitFile = if (portraitName.isBlank()) {
                 null
             } else {
-                pngFile(directory, portraitName) ?: return null
+                imageFile(directory, portraitName) ?: return null
             }
             val landscapeName = json.optString("landscape", "")
             val landscapeFile = if (landscapeName.isBlank()) {
                 null
             } else {
-                pngFile(directory, landscapeName) ?: return null
+                imageFile(directory, landscapeName) ?: return null
             }
             CustomSkin(
                 CustomSkinMetadata(id, name, author),
@@ -170,18 +176,22 @@ class CustomSkinStore(context: Context) {
         }
     }
 
-    private fun pngFile(directory: File, name: String): File? {
+    private fun imageFile(directory: File, name: String): File? {
         if (name.isBlank() || name.contains("..") || name.contains('/') || name.contains('\\')) {
             return null
         }
         val canonicalDirectory = directory.canonicalFile
         val file = File(canonicalDirectory, name).canonicalFile
-        if (file.parentFile != canonicalDirectory || file.extension.lowercase() != "png" || !file.isFile) {
+        if (file.parentFile != canonicalDirectory ||
+            (file.extension.lowercase() != "png" && file.extension.lowercase() != "webp") || !file.isFile
+        ) {
             return null
         }
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, options)
-        if (options.outWidth <= 0 || options.outHeight <= 0 || options.outMimeType != "image/png") {
+        if (options.outWidth <= 0 || options.outHeight <= 0 ||
+            (options.outMimeType != "image/png" && options.outMimeType != "image/webp")
+        ) {
             return null
         }
         if (options.outWidth > MAX_IMAGE_DIMENSION || options.outHeight > MAX_IMAGE_DIMENSION ||
@@ -199,6 +209,9 @@ class CustomSkinStore(context: Context) {
         return if (directory.parentFile == canonicalRoot) directory else null
     }
 
+    private fun imageEntryName(base: String, file: File): String =
+        "$base.${file.extension.lowercase()}"
+
     private fun writeEntry(zip: ZipOutputStream, name: String, file: File) {
         zip.putNextEntry(ZipEntry(name))
         file.inputStream().use { it.copyTo(zip) }
@@ -206,7 +219,7 @@ class CustomSkinStore(context: Context) {
     }
 
     private companion object {
-        const val MAX_ENTRIES = 16
+        const val MAX_ENTRIES = 32
         const val MAX_FILE_BYTES = 8 * 1024 * 1024
         const val MAX_PACKAGE_BYTES = 32 * 1024 * 1024
         const val MAX_IMAGE_DIMENSION = 2048

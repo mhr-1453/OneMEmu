@@ -98,12 +98,12 @@ fun CustomSkinsSection(
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            "Şeffaf PNG ve isteğe bağlı dikey/yatay varyantlarla kendi skinini yap, paylaş veya kullan. Dokunma bölgeleri base skin'den alınır.",
+            "Şeffaf PNG/WebP ve isteğe bağlı dikey/yatay varyantlarla kendi skinini yap, paylaş veya kullan. Dokunma bölgeleri base skin'den alınır.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
         Text(
-            "ZIP yapısı: skin.json (format: 1, name, overlay) + overlay.png. İsteğe bağlı portrait.png ve landscape.png eklenebilir.",
+            "ZIP yapısı: skin.json (format: 1, name, overlay) + overlay.png/WebP. İsteğe bağlı portrait ve landscape varyantları eklenebilir.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
