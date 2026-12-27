@@ -360,7 +360,10 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
         }
     ) { padding ->
         if (!switchMode && landscape) {
-            Row(Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 RetroNavigationRail(
                     tab = tab,
                     onSelect = selectTab,
@@ -369,11 +372,6 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     tabContent()
                 }
-                RetroLandscapeActions(
-                    onAdd = { picker.launch(null) },
-                    onFavorites = { selectTab(Tab.Favorites) },
-                    onSearch = { selectTab(Tab.Search) }
-                )
             }
         } else {
             Column(Modifier.fillMaxSize().padding(padding)) {

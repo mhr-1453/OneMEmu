@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,10 +28,8 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -482,13 +479,12 @@ internal fun RetroNavigationRail(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxHeight()
-            .width(72.dp)
-            .clip(RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+            .width(64.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .padding(vertical = 16.dp),
+            .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Tab.entries.forEach { entry ->
             RetroNavIcon(
@@ -503,53 +499,6 @@ internal fun RetroNavigationRail(
             label = "Ayarlar",
             selected = false,
             onClick = onSettings
-        )
-    }
-}
-
-@Composable
-internal fun RetroLandscapeActions(
-    onAdd: () -> Unit,
-    onFavorites: () -> Unit,
-    onSearch: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(72.dp)
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        RetroActionIcon(Icons.Filled.Add, "Oyun ekle", onAdd)
-        RetroActionIcon(Icons.Filled.Favorite, "Favoriler", onFavorites)
-        RetroActionIcon(Icons.Filled.Search, "Arama", onSearch)
-    }
-}
-
-@Composable
-private fun RetroActionIcon(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(
-                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
