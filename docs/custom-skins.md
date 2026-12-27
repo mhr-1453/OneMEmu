@@ -30,7 +30,17 @@ landscape.png            # opsiyonel yatay varyant
 }
 ```
 
-`overlay` alanı zorunludur; `portrait` ve `landscape` opsiyoneldir. Belirtilen varyant yoksa varsayılan overlay kullanılır. PNG ve WebP desteklenir.
+`overlay` alanı opsiyoneldir ve yazılmazsa `overlay.png` kullanılır; geçerli bir varsayılan overlay görseli yine de paket içinde bulunmalıdır. `portrait` ve `landscape` opsiyoneldir; alan belirtilmemişse veya dosya eksik/bozuksa o yön için varsayılan overlay kullanılır. PNG ve WebP desteklenir.
+
+## Overlay oranları
+
+En iyi hizalama için:
+
+- Dikey: **576×1024**
+- Yatay: **1024×576**
+- Alternatif olarak base skin ile aynı en/boy oranı
+
+Farklı oranlarda görseller ortalanıp ölçeklenir; ekran deliği ve düğme bölgeleri base skin geometrisiyle tam örtüşmeyebilir. Tek bir görselden otomatik skin oluştururken en iyi sonuç için yukarıdaki oranlarda şeffaf PNG kullan.
 
 ## Oluşturma ve paylaşım
 
@@ -42,10 +52,11 @@ Kullanıcı paketi **Ayarlar → Kontroller → Özel kaplama skinleri** bölüm
 
 ## Güvenlik sınırları
 
-- Yalnızca kök dizindeki `skin.json`, PNG ve WebP dosyaları kabul edilir.
-- Zip Slip ve yol geçişi girişleri reddedilir.
+- Kök dizindeki `skin.json`, PNG ve WebP dosyaları kabul edilir; tek bir üst klasörün içine paketlenmiş ZIP'ler de desteklenir.
+- Zip Slip, mutlak yol, backslash ve `..` yol geçişi girişleri reddedilir.
 - En fazla 32 giriş, dosya başına 8 MB, paket başına 32 MB.
-- Görsel boyutları en fazla 2048×2048 ve 4 milyon piksel.
-- Bozuk JSON, eksik overlay veya geçersiz görsel paketleri reddedilir.
+- Görsel boyutları en fazla 2048×2048 ve 4 milyon piksel (`scripts/skin_pack.py` de aynı sınırları kontrol eder).
+- Overlay render sırasında bellek tasarrufu için en fazla 1280 boyut ve 2 milyon piksele indirilir.
+- Bozuk JSON, eksik varsayılan overlay veya geçersiz görsel paketleri reddedilir; eksik opsiyonel varyantlar varsayılan overlay'e düşer.
 
 OneMEmu'nun built-in spec'leri sabit kalır; overlay modelinde built-in template export'u uygulanmaz. Özel screen/dpad/buttons geometrisi bu sürümün kapsamı dışındadır.

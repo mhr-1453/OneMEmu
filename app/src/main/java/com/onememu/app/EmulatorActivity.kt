@@ -203,8 +203,12 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun applyControllerSkin() {
         val customId = Settings.customSkinId(this)
-        controller.skin = if (customId == null) Settings.gamepadSkin(this) else GamepadSkin.ONEMEMU
-        controller.customSkin = customId?.let { customSkinStore.load(it) }
+        val customSkin = customId?.let { customSkinStore.load(it) }
+        if (customId != null && customSkin == null) {
+            Settings.setGamepadSkinId(this, GamepadSkin.ONEMEMU.id)
+        }
+        controller.skin = if (customSkin != null) GamepadSkin.ONEMEMU else Settings.gamepadSkin(this)
+        controller.customSkin = customSkin
     }
 
     @SuppressLint("ClickableViewAccessibility")

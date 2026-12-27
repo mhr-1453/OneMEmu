@@ -36,9 +36,51 @@ class CustomSkin(
         val file = overlayFor(portrait) ?: return null
         val key = file.absolutePath
         bitmapCache[key]?.let { return it }
-        val bitmap = BitmapFactory.decodeFile(key) ?: return null
+        val bitmap = decodeRenderBitmap(file) ?: return null
         bitmapCache[key] = bitmap
         return bitmap
+    }
+
+    private fun decodeRenderBitmap(file: File): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (needsRenderDownsampling(bounds.outWidth, bounds.outHeight, sampleSize)) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        var bitmap = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
+        val largestDimension = maxOf(bitmap.width, bitmap.height)
+        val pixels = bitmap.width.toLong() * bitmap.height
+        if (largestDimension > CustomSkinStore.RENDER_MAX_DIMENSION ||
+            pixels > CustomSkinStore.RENDER_MAX_PIXELS
+        ) {
+            val scale = min(
+                min(
+                    CustomSkinStore.RENDER_MAX_DIMENSION.toFloat() / bitmap.width,
+                    CustomSkinStore.RENDER_MAX_DIMENSION.toFloat() / bitmap.height
+                ),
+                sqrt(CustomSkinStore.RENDER_MAX_PIXELS.toDouble() / pixels).toFloat()
+            ).coerceAtMost(1f)
+            val scaled = Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+            if (scaled !== bitmap) bitmap.recycle()
+            bitmap = scaled
+        }
+        return bitmap
+    }
+
+    private fun needsRenderDownsampling(width: Int, height: Int, sampleSize: Int): Boolean {
+        val divisor = sampleSize.toLong() * sampleSize
+        val pixels = width.toLong() * height / divisor
+        val largestDimension = maxOf(width, height) / sampleSize
+        return largestDimension > CustomSkinStore.RENDER_MAX_DIMENSION ||
+            pixels > CustomSkinStore.RENDER_MAX_PIXELS
     }
 }
 
@@ -75,7 +117,18 @@ class CustomSkinStore(context: Context) {
                         entryCount += 1
                         if (entryCount > MAX_ENTRIES) throw IOException("Paket çok fazla dosya içeriyor")
                         if (entry.isDirectory) continue
-                        val name = entry.name
+                        val rawName = entry.name
+                        if (rawName.contains('\\') || rawName.startsWith("/") || rawName.contains("..")) {
+                            continue
+                        }
+                        val pathParts = rawName.split('/')
+                        val name = if (pathParts.size == 2 && pathParts[0].isNotBlank() &&
+                            pathParts[0] != "." && pathParts[0] != ".."
+                        ) {
+                            pathParts[1]
+                        } else {
+                            rawName
+                        }
                         val isMetadata = name == "skin.json"
                         val isImage = (name.substringAfterLast('.', "").lowercase() in imageExtensions) &&
                             !name.contains('/') && !name.contains('\\') && !name.contains("..")
@@ -262,13 +315,13 @@ class CustomSkinStore(context: Context) {
             val portraitFile = if (portraitName.isBlank()) {
                 null
             } else {
-                imageFile(directory, portraitName) ?: return null
+                imageFile(directory, portraitName)
             }
             val landscapeName = json.optString("landscape", "")
             val landscapeFile = if (landscapeName.isBlank()) {
                 null
             } else {
-                imageFile(directory, landscapeName) ?: return null
+                imageFile(directory, landscapeName)
             }
             CustomSkin(
                 CustomSkinMetadata(id, name, author),
@@ -329,6 +382,8 @@ class CustomSkinStore(context: Context) {
         const val MAX_PACKAGE_BYTES = 32 * 1024 * 1024
         const val MAX_IMAGE_DIMENSION = 2048
         const val MAX_IMAGE_PIXELS = 4_000_000L
+        const val RENDER_MAX_DIMENSION = 1280
+        const val RENDER_MAX_PIXELS = 2_000_000L
         val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,80}")
     }
 }

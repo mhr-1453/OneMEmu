@@ -7,6 +7,8 @@ from pathlib import Path
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_PACKAGE_BYTES = 32 * 1024 * 1024
+MAX_IMAGE_DIMENSION = 2048
+MAX_IMAGE_PIXELS = 4_000_000
 IMAGE_EXTENSIONS = {".png", ".webp"}
 
 
@@ -21,19 +23,57 @@ def image_name(value):
     return value
 
 
+def image_dimensions(path, header):
+    if path.suffix.lower() == ".png":
+        if len(header) < 24 or header[12:16] != b"IHDR":
+            raise ValueError(f"Geçersiz PNG: {path.name}")
+        return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+    if len(header) < 30:
+        raise ValueError(f"WebP başlığı okunamadı: {path.name}")
+    chunk = header[12:16]
+    if chunk == b"VP8X" and len(header) >= 30:
+        width = 1 + int.from_bytes(header[24:27], "little")
+        height = 1 + int.from_bytes(header[27:30], "little")
+        return width, height
+    if chunk == b"VP8 ":
+        if header[23:26] != b"\x9d\x01\x2a":
+            raise ValueError(f"Geçersiz WebP: {path.name}")
+        width = int.from_bytes(header[26:28], "little") & 0x3FFF
+        height = int.from_bytes(header[28:30], "little") & 0x3FFF
+        return width, height
+    if chunk == b"VP8L":
+        if header[20] != 0x2F:
+            raise ValueError(f"Geçersiz WebP: {path.name}")
+        bits = int.from_bytes(header[21:25], "little")
+        return 1 + (bits & 0x3FFF), 1 + ((bits >> 14) & 0x3FFF)
+    raise ValueError(f"Desteklenmeyen WebP biçimi: {path.name}")
+
+
 def validate_image(path):
     if not path.is_file():
         raise ValueError(f"Görsel bulunamadı: {path.name}")
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ValueError(f"Görsel çok büyük: {path.name}")
     with path.open("rb") as handle:
-        header = handle.read(12)
+        header = handle.read(64)
     if path.suffix.lower() == ".png" and not header.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError(f"Geçersiz PNG: {path.name}")
     if path.suffix.lower() == ".webp" and not (
         header.startswith(b"RIFF") and header[8:12] == b"WEBP"
     ):
         raise ValueError(f"Geçersiz WebP: {path.name}")
+    width, height = image_dimensions(path, header)
+    if (
+        width <= 0
+        or height <= 0
+        or width > MAX_IMAGE_DIMENSION
+        or height > MAX_IMAGE_DIMENSION
+        or width * height > MAX_IMAGE_PIXELS
+    ):
+        raise ValueError(
+            f"Görsel boyutları sınırları aşıyor (en fazla {MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION}"
+            f" ve {MAX_IMAGE_PIXELS} piksel): {path.name} ({width}x{height})"
+        )
 
 
 def main():

@@ -14,6 +14,7 @@ import android.view.View
 import com.onememu.app.data.CustomSkin
 import com.onememu.app.data.GamepadSkin
 import com.onememu.app.data.Platform
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -75,6 +76,8 @@ class TouchControllerView @JvmOverloads constructor(
         }
 
     private val oneMEmuRenderer = OneMEmuSkinRenderer(context)
+    private val overlayExecutor = Executors.newSingleThreadExecutor()
+    private var overlayGeneration = 0
 
     fun currentScreenRect(): RectF? =
         if (skin == GamepadSkin.ONEMEMU && oneMEmuRenderer.isActive) {
@@ -181,11 +184,7 @@ class TouchControllerView @JvmOverloads constructor(
 
     private fun updateLayout() {
         if (viewWidth <= 0 || viewHeight <= 0) return
-        oneMEmuRenderer.customOverlay = if (skin == GamepadSkin.ONEMEMU) {
-            customSkin?.overlayBitmap(viewHeight > viewWidth)
-        } else {
-            null
-        }
+        updateCustomOverlay()
         if (skin == GamepadSkin.ONEMEMU) {
             val layout = oneMEmuRenderer.update(viewWidth, viewHeight, platform)
             if (layout != null) {
@@ -282,6 +281,39 @@ class TouchControllerView @JvmOverloads constructor(
             nextRegions += Region(false, 0f, 0f, 0f, shoulderR, intArrayOf(BTN_R))
         }
         regions = nextRegions
+    }
+
+    private fun updateCustomOverlay() {
+        val generation = ++overlayGeneration
+        val selectedSkin = customSkin
+        if (selectedSkin == null || skin != GamepadSkin.ONEMEMU) {
+            oneMEmuRenderer.customOverlay = null
+            return
+        }
+        val portrait = viewHeight > viewWidth
+        oneMEmuRenderer.customOverlay = null
+        try {
+            overlayExecutor.execute {
+                val bitmap = try {
+                    selectedSkin.overlayBitmap(portrait)
+                } catch (_: Exception) {
+                    null
+                }
+                post {
+                    if (generation == overlayGeneration && customSkin === selectedSkin) {
+                        oneMEmuRenderer.customOverlay = bitmap
+                        invalidate()
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        overlayGeneration += 1
+        overlayExecutor.shutdownNow()
+        super.onDetachedFromWindow()
     }
 
     private fun buttonColor(label: String, fallback: Int): Int {

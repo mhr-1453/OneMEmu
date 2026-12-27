@@ -1,5 +1,6 @@
 package com.onememu.app.ui
 
+import android.content.ClipData
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,8 +45,12 @@ fun CustomSkinsSection(
     val context = LocalContext.current
     val store = remember { CustomSkinStore(context) }
     val scope = rememberCoroutineScope()
-    var skins by remember { mutableStateOf(store.list()) }
+    var skins by remember { mutableStateOf(emptyList<CustomSkinMetadata>()) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        skins = withContext(Dispatchers.IO) { store.list() }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -54,7 +60,7 @@ fun CustomSkinsSection(
                 val result = withContext(Dispatchers.IO) {
                     runCatching { store.importPackage(uri) }
                 }
-                skins = store.list()
+                skins = withContext(Dispatchers.IO) { store.list() }
                 message = result.fold(
                     { skin -> "Skin içe aktarıldı: ${skin.name}" },
                     { error -> "İçe aktarma başarısız: ${error.message ?: "Bilinmeyen hata"}" }
@@ -71,7 +77,7 @@ fun CustomSkinsSection(
                 val result = withContext(Dispatchers.IO) {
                     runCatching { store.createFromImage(uri) }
                 }
-                skins = store.list()
+                skins = withContext(Dispatchers.IO) { store.list() }
                 result.fold(
                     { skin ->
                         onSelect(Settings.CUSTOM_SKIN_PREFIX + skin.id)
@@ -95,9 +101,10 @@ fun CustomSkinsSection(
                     file
                 )
                 val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/zip"
+                    type = "application/octet-stream"
                     putExtra(Intent.EXTRA_STREAM, uri)
                     putExtra(Intent.EXTRA_SUBJECT, skin.name)
+                    clipData = ClipData.newUri(context.contentResolver, skin.name, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 val chooser = Intent.createChooser(intent, "Skin paylaş")
@@ -120,12 +127,7 @@ fun CustomSkinsSection(
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            "Kolay yol: gallery’den PNG, WebP veya JPEG seç; paketi biz oluşturalım. Şeffaf overlay için PNG/WebP önerilir. Dokunma bölgeleri base skin'den alınır.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp
-        )
-        Text(
-            "Kolay yol: gallery’den bir görsel seç; adı ve paketi biz oluşturalım. ZIP veya JSON gerekmez. İleri kullanıcılar ZIP paketini de içe aktarabilir.",
+            "Kolay yol: gallery’den PNG, WebP veya JPEG seç; adı ve paketi biz oluşturalım. ZIP/JSON gerekmez. İleri kullanıcılar ZIP paketini de içe aktarabilir. Dokunma bölgeleri base skin’den alınır.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
@@ -183,7 +185,7 @@ fun CustomSkinsSection(
                             onClick = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) { store.deletePackage(skin.id) }
-                                    skins = store.list()
+                                    skins = withContext(Dispatchers.IO) { store.list() }
                                     if (selected) onSelect(GamepadSkin.ONEMEMU.id)
                                     message = "Skin silindi"
                                 }
