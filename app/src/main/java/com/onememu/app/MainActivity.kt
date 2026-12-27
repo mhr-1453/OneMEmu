@@ -1,14 +1,11 @@
 package com.onememu.app
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
-import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -62,7 +59,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -91,7 +87,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.onememu.app.R
 import com.onememu.app.data.AppTheme
 import com.onememu.app.data.GameEntry
@@ -225,23 +220,6 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                     scanning = false
                 }
             }
-        }
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (!granted) {
-            Toast.makeText(context, "Dosya izni verilmedi; klasör seçiciyi kullanabilirsin", Toast.LENGTH_LONG).show()
-        }
-        picker.launch(null)
-    }
-    val requestFolderAccess: () -> Unit = {
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-        ) {
-            permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
-        } else {
-            picker.launch(null)
         }
     }
     val requestAddGame: () -> Unit = {
@@ -422,36 +400,14 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
         }
     }
 
-    if (showScanDialog && !scanning) {
-        AlertDialog(
-            onDismissRequest = { showScanDialog = false },
-            title = { Text("Romlar taranıyor") },
-            text = {
-                Text("Dosya erişim izni ver ve ROM klasörünü seç. Tarama tamamlanınca oyunlar kütüphaneye eklenecek.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showScanDialog = false
-                    requestFolderAccess()
-                }) { Text("İzin ver ve klasör seç") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showScanDialog = false }) { Text("Vazgeç") }
+    if (showScanDialog || scanning) {
+        RomScanOverlay(
+            scanning = scanning,
+            onDismiss = { showScanDialog = false },
+            onSelectFolder = {
+                showScanDialog = false
+                picker.launch(null)
             }
-        )
-    }
-    if (scanning) {
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Romlar taranıyor") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("ROM dosyaları taranıyor, lütfen bekle…")
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {},
-            dismissButton = {}
         )
     }
 
