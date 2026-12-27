@@ -7,14 +7,14 @@ import androidx.compose.ui.graphics.Color
 import com.onememu.app.data.AppTheme
 
 private val OneMEmuColors = darkColorScheme(
-    primary = Color(0xFF8B78FF),
+    primary = Color(0xFFBFF736),
     onPrimary = Color(0xFF0B0B14),
-    primaryContainer = Color(0xFF2B2553),
-    onPrimaryContainer = Color(0xFFE4DFFF),
-    secondary = Color(0xFFA79BFF),
+    primaryContainer = Color(0xFF33420F),
+    onPrimaryContainer = Color(0xFFEDFFB8),
+    secondary = Color(0xFFD7FF70),
     onSecondary = Color(0xFF12101C),
-    secondaryContainer = Color(0xFF2A2640),
-    onSecondaryContainer = Color(0xFFDAD4FF),
+    secondaryContainer = Color(0xFF26310F),
+    onSecondaryContainer = Color(0xFFE4FFC0),
     background = Color(0xFF101114),
     onBackground = Color(0xFFF2F4F8),
     surface = Color(0xFF191B20),
