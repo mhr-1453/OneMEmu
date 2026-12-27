@@ -47,6 +47,8 @@ object OnememuNative {
     external fun nativeStopGame()
     external fun nativeFrameReleased(frameId: Long)
     external fun nativeReset()
+    external fun nativeCheatReset(): Boolean
+    external fun nativeCheatSet(index: Int, enabled: Boolean, code: String): Boolean
     external fun nativeSetPaused(paused: Boolean)
 
     /** Joypad state as a bitmask of RETRO_DEVICE_ID_JOYPAD_* bits. */

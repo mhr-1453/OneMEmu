@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -14,16 +15,21 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.opengl.GLSurfaceView
+import android.text.InputType
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -37,6 +43,9 @@ import com.onememu.app.view.EmulatorGLRenderer
 import com.onememu.app.view.TouchControllerView
 import java.io.File
 import java.nio.ByteBuffer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -101,6 +110,8 @@ class EmulatorActivity : AppCompatActivity() {
     private var audioRate = 0
 
     private var romPath = ""
+    private var menuPanel: LinearLayout? = null
+    private val cheatCodes = mutableListOf<String>()
 
     @Volatile
     private var running = false
@@ -265,7 +276,7 @@ class EmulatorActivity : AppCompatActivity() {
             val size = (26 * density).toInt()
             layoutParams = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END)
                 .apply { setMargins((12 * density).toInt(), (12 * density).toInt(), 0, 0) }
-            setOnClickListener { showMenu(it) }
+            setOnClickListener { toggleMenuPanel() }
         }
 
         rootView.addView(
@@ -340,6 +351,9 @@ class EmulatorActivity : AppCompatActivity() {
             OnememuNative.nativeStopGame()
             return
         }
+
+        cheatCodes.clear()
+        OnememuNative.nativeCheatReset()
 
         val restart = intent.getBooleanExtra(EXTRA_RESTART, false)
         if (restart) OnememuNative.nativeReset()
@@ -512,82 +526,274 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMenu(anchor: View) {
-        val menu = PopupMenu(this, anchor)
-
-        val ffItem = menu.menu.add(0, 10, 0, "Hızlı ileri")
-        ffItem.isCheckable = true
-        ffItem.isChecked = fastForward
-        menu.menu.add(0, 11, 1, "Durumu kaydet")
-        menu.menu.add(0, 12, 2, "Durumu yükle")
-        menu.menu.add(0, 13, 3, "Sıfırla")
-        menu.menu.add(0, 14, 4, "Ayarlar")
-        menu.menu.add(0, 15, 5, "Çıkış")
-
-        menu.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                10 -> {
-                    fastForward = !fastForward
-                    OnememuNative.nativeSetFastForward(fastForward)
-                    toast(if (fastForward) "Hızlı ileri açık" else "Hızlı ileri kapalı")
-                    true
-                }
-                11 -> {
-                    saveState()
-                    true
-                }
-                12 -> {
-                    loadState()
-                    true
-                }
-                13 -> {
-                    OnememuNative.nativeReset()
-                    true
-                }
-                14 -> {
-                    startActivity(Intent(this, SettingsActivity::class.java))
-                    true
-                }
-                15 -> {
-                    finish()
-                    true
-                }
-                else -> false
+    private fun toggleMenuPanel() {
+        if (menuPanel != null) {
+            hideMenuPanel()
+            return
+        }
+        val density = resources.displayMetrics.density
+        val panelWidth = (resources.displayMetrics.widthPixels * 0.45f).toInt()
+            .coerceAtLeast((280 * density).toInt())
+            .coerceAtMost(resources.displayMetrics.widthPixels)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                panelWidth,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.END
+            )
+            setPadding(
+                (16 * density).toInt(),
+                (12 * density).toInt(),
+                (16 * density).toInt(),
+                (12 * density).toInt()
+            )
+            elevation = 24 * density
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(18, 18, 24))
+                cornerRadii = floatArrayOf(
+                    24 * density, 24 * density,
+                    0f, 0f,
+                    0f, 0f,
+                    24 * density, 24 * density
+                )
             }
         }
-        menu.show()
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (12 * density).toInt())
+        }
+        val close = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            background = null
+            setColorFilter(Color.WHITE)
+            contentDescription = "Kapat"
+            layoutParams = LinearLayout.LayoutParams(
+                (28 * density).toInt(),
+                (28 * density).toInt()
+            )
+            setOnClickListener { toggleMenuPanel() }
+        }
+        val title = TextView(this).apply {
+            text = "Oyun Menüsü"
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            setPadding((12 * density).toInt(), 0, 0, 0)
+        }
+        header.addView(close)
+        header.addView(title)
+        panel.addView(header)
+        addMenuItem(panel, android.R.drawable.ic_menu_save, "Kaydet") { showStateSlots(true) }
+        addMenuItem(panel, android.R.drawable.ic_menu_revert, "Yükle") { showStateSlots(false) }
+        addMenuItem(panel, android.R.drawable.ic_menu_close_clear_cancel, "Çık") { finish() }
+        addMenuItem(panel, android.R.drawable.ic_menu_rotate, "Yeniden başlat") {
+            OnememuNative.nativeReset()
+            toast("Oyun yeniden başlatıldı")
+        }
+        addMenuToggle(panel, android.R.drawable.ic_menu_set_as, "Sesi Kapat", !audioEnabled) { muted ->
+            setAudioMuted(muted)
+        }
+        addMenuToggle(panel, android.R.drawable.ic_media_ff, "Hızlı-Ileri", fastForward) { enabled ->
+            fastForward = enabled
+            OnememuNative.nativeSetFastForward(enabled)
+            toast(if (enabled) "Hızlı ileri açık" else "Hızlı ileri kapalı")
+        }
+        addMenuItem(panel, android.R.drawable.ic_menu_preferences, "Kontrolleri düzenle") {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        addMenuItem(panel, android.R.drawable.ic_menu_info_details, "Ayarlar") {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        addMenuItem(panel, android.R.drawable.ic_menu_compass, "Hileler") { showCheats() }
+        rootView.addView(panel)
+        menuPanel = panel
     }
 
-    private fun stateFile(): File {
+    private fun hideMenuPanel() {
+        menuPanel?.let { rootView.removeView(it) }
+        menuPanel = null
+    }
+
+    private fun addMenuItem(
+        parent: LinearLayout,
+        iconRes: Int,
+        title: String,
+        onClick: () -> Unit
+    ) {
+        val density = resources.displayMetrics.density
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (10 * density).toInt(), 0, (10 * density).toInt())
+        }
+        row.addView(
+            ImageView(this).apply {
+                setImageResource(iconRes)
+                setColorFilter(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(
+                    (24 * density).toInt(),
+                    (24 * density).toInt()
+                ).apply { marginEnd = (16 * density).toInt() }
+            }
+        )
+        row.addView(
+            TextView(this).apply {
+                text = title
+                setTextColor(Color.WHITE)
+                textSize = 16f
+            }
+        )
+        row.setOnClickListener { onClick() }
+        parent.addView(row)
+    }
+
+    private fun addMenuToggle(
+        parent: LinearLayout,
+        iconRes: Int,
+        title: String,
+        checked: Boolean,
+        onChanged: (Boolean) -> Unit
+    ) {
+        val density = resources.displayMetrics.density
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (10 * density).toInt(), 0, (10 * density).toInt())
+        }
+        row.addView(
+            ImageView(this).apply {
+                setImageResource(iconRes)
+                setColorFilter(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(
+                    (24 * density).toInt(),
+                    (24 * density).toInt()
+                ).apply { marginEnd = (16 * density).toInt() }
+            }
+        )
+        row.addView(
+            TextView(this).apply {
+                text = title
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        val toggle = Switch(this).apply {
+            isChecked = checked
+            setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
+        }
+        row.addView(toggle)
+        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
+        parent.addView(row)
+    }
+
+    private fun setAudioMuted(muted: Boolean) {
+        audioEnabled = !muted
+        Settings.setAudioEnabled(this, audioEnabled)
+        synchronized(audioLock) {
+            if (audioEnabled) {
+                if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
+                try {
+                    audioTrack?.play()
+                } catch (_: Exception) {
+                }
+            } else {
+                try {
+                    audioTrack?.pause()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        toast(if (muted) "Ses kapatıldı" else "Ses açıldı")
+    }
+
+    private fun showStateSlots(save: Boolean) {
+        val items = (1..4).map { slot ->
+            val file = stateFile(slot)
+            val status = if (file.exists()) {
+                SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
+                    .format(Date(file.lastModified()))
+            } else {
+                "Boş"
+            }
+            "Durum $slot\n$status"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(if (save) "← Kaydet" else "← Yükle")
+            .setItems(items) { _, which ->
+                val slot = which + 1
+                if (save) saveState(slot) else loadState(slot)
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun stateFile(slot: Int = 1): File {
         val dir = File(getExternalFilesDir(null), "states").apply { mkdirs() }
-        return File(dir, File(romPath).nameWithoutExtension + ".state1")
+        return File(dir, File(romPath).nameWithoutExtension + ".state$slot")
     }
 
-    private fun saveState() {
+    private fun saveState(slot: Int = 1) {
         val bytes = OnememuNative.nativeSerializeState()
         if (bytes == null) {
             toast("Durum kaydedilemedi")
             return
         }
         try {
-            stateFile().writeBytes(bytes)
-            toast("Durum kaydedildi")
+            stateFile(slot).writeBytes(bytes)
+            toast("Durum $slot kaydedildi")
         } catch (_: Exception) {
             toast("Durum kaydedilemedi")
         }
     }
 
-    private fun loadState() {
-        val file = stateFile()
+    private fun loadState(slot: Int = 1) {
+        val file = stateFile(slot)
         if (!file.exists()) {
             toast("Kaydedilmiş durum yok")
             return
         }
         if (OnememuNative.nativeUnserializeState(file.readBytes())) {
-            toast("Durum yüklendi")
+            toast("Durum $slot yüklendi")
         } else {
             toast("Durum yüklenemedi")
         }
+    }
+
+    private fun showCheats() {
+        val input = EditText(this).apply {
+            hint = "Libretro cheat kodu"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Hileler (${cheatCodes.size})")
+            .setView(input)
+            .setPositiveButton("Ekle") { _, _ ->
+                val code = input.text.toString().trim()
+                if (code.isEmpty()) {
+                    toast("Cheat kodu gir")
+                } else {
+                    val index = cheatCodes.size
+                    if (OnememuNative.nativeCheatSet(index, true, code)) {
+                        cheatCodes.add(code)
+                        toast("Hile eklendi")
+                    } else {
+                        toast("Cheat eklenemedi; çekirdek desteklemiyor olabilir")
+                    }
+                }
+            }
+            .setNeutralButton("Tümünü sıfırla") { _, _ ->
+                if (OnememuNative.nativeCheatReset()) {
+                    cheatCodes.clear()
+                    toast("Hileler sıfırlandı")
+                } else {
+                    toast("Cheat desteklenmiyor")
+                }
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
     }
 
     private fun saveSram() {
@@ -642,6 +848,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (::rootView.isInitialized) hideMenuPanel()
         if (::surfaceView.isInitialized) surfaceView.onPause()
         if (running) {
             OnememuNative.nativeSetPaused(true)

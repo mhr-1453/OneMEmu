@@ -75,6 +75,8 @@ typedef void (*retro_get_system_av_info_t)(struct retro_system_av_info *info);
 typedef void (*retro_get_system_info_t)(struct retro_system_info *info);
 typedef void *(*retro_get_memory_data_t)(unsigned id);
 typedef size_t (*retro_get_memory_size_t)(unsigned id);
+typedef void (*retro_cheat_reset_t)(void);
+typedef void (*retro_cheat_set_t)(unsigned index, bool enabled, const char *code);
 
 JavaVM *g_vm = nullptr;
 
@@ -103,6 +105,8 @@ retro_get_system_av_info_t fn_get_system_av_info = nullptr;
 retro_get_system_info_t fn_get_system_info = nullptr;
 retro_get_memory_data_t fn_get_memory_data = nullptr;
 retro_get_memory_size_t fn_get_memory_size = nullptr;
+retro_cheat_reset_t fn_cheat_reset = nullptr;
+retro_cheat_set_t fn_cheat_set = nullptr;
 
 retro_system_av_info g_av_info{};
 enum retro_pixel_format g_pixel_format = RETRO_PIXEL_FORMAT_0RGB1555;
@@ -125,7 +129,9 @@ enum class CoreCommandType {
     Serialize,
     Unserialize,
     SaveSram,
-    LoadSram
+    LoadSram,
+    CheatReset,
+    CheatSet
 };
 
 struct CoreCommand {
@@ -134,6 +140,9 @@ struct CoreCommand {
     CoreCommandType type;
     std::vector<uint8_t> input;
     std::vector<uint8_t> output;
+    unsigned cheatIndex = 0;
+    bool cheatEnabled = false;
+    std::string cheatCode;
     std::mutex mutex;
     std::condition_variable completed;
     bool running = false;
@@ -598,6 +607,18 @@ void execute_core_command(const std::shared_ptr<CoreCommand>& command) {
                 success = true;
                 break;
             }
+            case CoreCommandType::CheatReset:
+                if (fn_cheat_reset) {
+                    fn_cheat_reset();
+                    success = true;
+                }
+                break;
+            case CoreCommandType::CheatSet:
+                if (fn_cheat_set) {
+                    fn_cheat_set(command->cheatIndex, command->cheatEnabled, command->cheatCode.c_str());
+                    success = true;
+                }
+                break;
         }
     } catch (...) {
         success = false;
@@ -695,6 +716,8 @@ void unload_core_locked(JNIEnv *env) {
     fn_get_system_info = nullptr;
     fn_get_memory_data = nullptr;
     fn_get_memory_size = nullptr;
+    fn_cheat_reset = nullptr;
+    fn_cheat_set = nullptr;
 
     if (env) {
         if (g_draw_buf) env->DeleteGlobalRef(g_draw_buf);
@@ -919,6 +942,9 @@ Java_com_onememu_app_core_OnememuNative_nativeLoadGame(
     LOAD_SYM(fn_get_memory_size, "retro_get_memory_size");
 #undef LOAD_SYM
 
+    fn_cheat_reset = reinterpret_cast<retro_cheat_reset_t>(dlsym(g_handle, "retro_cheat_reset"));
+    fn_cheat_set = reinterpret_cast<retro_cheat_set_t>(dlsym(g_handle, "retro_cheat_set"));
+
     (void)fn_get_region;
 
     fn_set_environment(environment_cb);
@@ -1089,6 +1115,31 @@ Java_com_onememu_app_core_OnememuNative_nativeReset(JNIEnv * /*env*/,
     std::lock_guard<std::mutex> lock(g_state_mutex);
     if (!g_loaded || !fn_reset) return;
     run_core_command(std::make_shared<CoreCommand>(CoreCommandType::Reset));
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_onememu_app_core_OnememuNative_nativeCheatReset(JNIEnv * /*env*/,
+                                                         jobject /*thiz*/) {
+    std::lock_guard<std::mutex> lock(g_state_mutex);
+    if (!g_loaded || !fn_cheat_reset) return JNI_FALSE;
+    return run_core_command(std::make_shared<CoreCommand>(CoreCommandType::CheatReset))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_onememu_app_core_OnememuNative_nativeCheatSet(JNIEnv *env,
+                                                       jobject /*thiz*/,
+                                                       jint index,
+                                                       jboolean enabled,
+                                                       jstring code) {
+    std::lock_guard<std::mutex> lock(g_state_mutex);
+    if (!g_loaded || !fn_cheat_set || !code || index < 0) return JNI_FALSE;
+    auto command = std::make_shared<CoreCommand>(CoreCommandType::CheatSet);
+    command->cheatIndex = static_cast<unsigned>(index);
+    command->cheatEnabled = enabled == JNI_TRUE;
+    command->cheatCode = jstring_to_std(env, code);
+    return run_core_command(command) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
