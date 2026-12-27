@@ -281,7 +281,7 @@ private fun DisplaySettings() {
 private fun ControlsSettings() {
     val context = LocalContext.current
     var haptics by remember { mutableStateOf(Settings.haptics(context)) }
-    var gamepadSkin by remember { mutableStateOf(Settings.gamepadSkin(context)) }
+    var skinSelection by remember { mutableStateOf(Settings.gamepadSkinId(context)) }
 
     SwitchRow(
         title = "Dokunma titreşimi",
@@ -303,10 +303,10 @@ private fun ControlsSettings() {
                 skins.forEach { skin ->
                     FilterChip(
                         shape = RoundedCornerShape(20.dp),
-                        selected = gamepadSkin == skin,
+                        selected = skinSelection == skin.id,
                         onClick = {
-                            gamepadSkin = skin
-                            Settings.setGamepadSkin(context, skin)
+                            skinSelection = skin.id
+                            Settings.setGamepadSkinId(context, skin.id)
                         },
                         label = { Text(skin.label) }
                     )
@@ -318,6 +318,13 @@ private fun ControlsSettings() {
         "OneMEmu skinini seç; NES, SNES, GB, GBC ve GBA için konsol tasarımları kullanılır.",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 12.sp
+    )
+    CustomSkinsSection(
+        selectedId = skinSelection,
+        onSelect = { id ->
+            skinSelection = id
+            Settings.setGamepadSkinId(context, id)
+        }
     )
 }
 

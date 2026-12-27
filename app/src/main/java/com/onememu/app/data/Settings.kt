@@ -33,11 +33,22 @@ object Settings {
     fun setFrameSkip(context: Context, value: Int) =
         prefs(context).edit().putInt("frame_skip", value).apply()
 
-    fun gamepadSkin(context: Context): GamepadSkin =
-        GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.ONEMEMU.id))
+    const val CUSTOM_SKIN_PREFIX = "custom:"
 
-    fun setGamepadSkin(context: Context, value: GamepadSkin) =
-        prefs(context).edit().putString("gamepad_skin", value.id).apply()
+    fun gamepadSkinId(context: Context): String =
+        prefs(context).getString("gamepad_skin", GamepadSkin.ONEMEMU.id) ?: GamepadSkin.ONEMEMU.id
+
+    fun setGamepadSkinId(context: Context, value: String) =
+        prefs(context).edit().putString("gamepad_skin", value).apply()
+
+    fun customSkinId(context: Context): String? =
+        gamepadSkinId(context).takeIf { it.startsWith(CUSTOM_SKIN_PREFIX) }
+            ?.removePrefix(CUSTOM_SKIN_PREFIX)
+            ?.takeIf { it.isNotBlank() }
+
+    fun gamepadSkin(context: Context): GamepadSkin = GamepadSkin.fromId(gamepadSkinId(context))
+
+    fun setGamepadSkin(context: Context, value: GamepadSkin) = setGamepadSkinId(context, value.id)
 
     fun appTheme(context: Context): AppTheme =
         AppTheme.fromId(prefs(context).getString("app_theme", AppTheme.ONEMEMU.id))

@@ -11,6 +11,7 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import com.onememu.app.data.CustomSkin
 import com.onememu.app.data.GamepadSkin
 import com.onememu.app.data.Platform
 import kotlin.math.abs
@@ -60,6 +61,16 @@ class TouchControllerView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 updateLayout()
+                invalidate()
+            }
+        }
+
+    var customSkin: CustomSkin? = null
+        set(value) {
+            if (field !== value) {
+                field = value
+                updateLayout()
+                invalidate()
             }
         }
 
@@ -170,6 +181,11 @@ class TouchControllerView @JvmOverloads constructor(
 
     private fun updateLayout() {
         if (viewWidth <= 0 || viewHeight <= 0) return
+        oneMEmuRenderer.customOverlay = if (skin == GamepadSkin.ONEMEMU) {
+            customSkin?.overlayBitmap(viewHeight > viewWidth)
+        } else {
+            null
+        }
         if (skin == GamepadSkin.ONEMEMU) {
             val layout = oneMEmuRenderer.update(viewWidth, viewHeight, platform)
             if (layout != null) {

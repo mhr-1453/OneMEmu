@@ -28,7 +28,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.onememu.app.core.OnememuNative
+import com.onememu.app.data.CustomSkinStore
 import com.onememu.app.data.GameLibrary
+import com.onememu.app.data.GamepadSkin
 import com.onememu.app.data.Platform
 import com.onememu.app.data.RetroArchShader
 import com.onememu.app.data.Settings
@@ -56,6 +58,7 @@ class EmulatorActivity : AppCompatActivity() {
     private lateinit var surfaceView: GLSurfaceView
     private lateinit var glRenderer: EmulatorGLRenderer
     private lateinit var controller: TouchControllerView
+    private val customSkinStore by lazy { CustomSkinStore(this) }
 
     private val renderThread = HandlerThread("OneMEmuRender").also { it.start() }
     private val renderHandler = Handler(renderThread.looper)
@@ -194,8 +197,14 @@ class EmulatorActivity : AppCompatActivity() {
         if (::controller.isInitialized) {
             controller.hapticsEnabled = Settings.haptics(this)
             controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
-            controller.skin = Settings.gamepadSkin(this)
+            applyControllerSkin()
         }
+    }
+
+    private fun applyControllerSkin() {
+        val customId = Settings.customSkinId(this)
+        controller.skin = if (customId == null) Settings.gamepadSkin(this) else GamepadSkin.ONEMEMU
+        controller.customSkin = customId?.let { customSkinStore.load(it) }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -248,7 +257,7 @@ class EmulatorActivity : AppCompatActivity() {
         controller = TouchControllerView(this)
         controller.hapticsEnabled = Settings.haptics(this)
         controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
-        controller.skin = Settings.gamepadSkin(this)
+        applyControllerSkin()
         controller.onMaskChange = { mask ->
             if (running) OnememuNative.nativeSetJoypad(0, mask)
         }
