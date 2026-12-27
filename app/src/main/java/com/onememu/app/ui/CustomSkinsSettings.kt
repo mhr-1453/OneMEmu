@@ -127,7 +127,7 @@ fun CustomSkinsSection(
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            "Kolay yol: gallery’den PNG, WebP veya JPEG seç; adı ve paketi biz oluşturalım. ZIP/JSON gerekmez. İleri kullanıcılar ZIP paketini de içe aktarabilir. Dokunma bölgeleri base skin’den alınır.",
+            "Kolay yol: gallery’den PNG, WebP veya JPEG seç; adı ve paketi biz oluşturalım. ZIP/JSON gerekmez. İleri kullanıcılar ZIP paketini de içe aktarabilir. Dokunma bölgeleri base skin’den alınır. Görsel şeffaf değilse oyun ekranı dışındaki alanlar kaplanır; en iyi sonuç için şeffaf PNG kullan.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )

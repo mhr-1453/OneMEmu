@@ -4,7 +4,7 @@ OneMEmu'da özel skinler, mevcut OneMEmu konsol skinlerinin üzerine bindirilen 
 
 ## Kolay oluşturma
 
-**Ayarlar → Kontroller → Özel kaplama skinleri → Görselden skin oluştur** seçeneğiyle gallery’den PNG, WebP veya JPEG seçebilirsin. Uygulama görseli otomatik olarak PNG’ye çevirir, paketi oluşturur ve skin’i seçili hale getirir; ZIP veya JSON oluşturman gerekmez. Şeffaf overlay için PNG veya WebP kullanmanı öneririz.
+**Ayarlar → Kontroller → Özel kaplama skinleri → Görselden skin oluştur** seçeneğiyle gallery’den PNG, WebP veya JPEG seçebilirsin. Uygulama görseli otomatik olarak PNG’ye çevirir, paketi oluşturur ve skin’i seçili hale getirir; ZIP veya JSON oluşturman gerekmez. PNG boyutu 8 MB sınırını aşarsa görsel otomatik olarak küçültülür. Şeffaf overlay için PNG veya WebP kullanmanı öneririz; şeffaf olmayan görsellerde oyun ekranı dışındaki alanlar kaplanır.
 
 ## Paket biçimi
 

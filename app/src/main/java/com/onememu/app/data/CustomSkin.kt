@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -178,18 +179,32 @@ class CustomSkinStore(context: Context) {
         var installed: File? = null
         var bitmap: Bitmap? = null
         try {
-            val decoded = decodeForOverlay(uri)
-            bitmap = decoded
+            var current = decodeForOverlay(uri)
+            bitmap = current
             val json = JSONObject()
             json.put("format", 1)
             json.put("name", displayName(uri))
             json.put("author", "")
             json.put("overlay", "overlay.png")
             File(temporary, "skin.json").writeText(json.toString())
-            File(temporary, "overlay.png").outputStream().use { output ->
-                if (!decoded.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                    throw IOException("Görsel PNG’ye çevrilemedi")
+            while (true) {
+                val bytes = encodePng(current)
+                if (bytes.size <= MAX_FILE_BYTES) {
+                    File(temporary, "overlay.png").writeBytes(bytes)
+                    break
                 }
+                if (maxOf(current.width, current.height) <= 512) {
+                    throw IOException("Görsel PNG boyutu çok büyük")
+                }
+                val previous = current
+                current = Bitmap.createScaledBitmap(
+                    previous,
+                    (previous.width * 0.75f).toInt().coerceAtLeast(1),
+                    (previous.height * 0.75f).toInt().coerceAtLeast(1),
+                    true
+                )
+                bitmap = current
+                if (current !== previous) previous.recycle()
             }
             readSkin(temporary, temporary.name)
                 ?: throw IOException("Oluşturulan skin doğrulanamadı")
@@ -241,6 +256,14 @@ class CustomSkinStore(context: Context) {
         directoryFor(id)?.deleteRecursively()
     }
 
+    private fun encodePng(bitmap: Bitmap): ByteArray {
+        val output = ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+            throw IOException("Görsel PNG’ye çevrilemedi")
+        }
+        return output.toByteArray()
+    }
+
     private fun decodeForOverlay(uri: Uri): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         appContext.contentResolver.openInputStream(uri)?.use {
@@ -250,7 +273,7 @@ class CustomSkinStore(context: Context) {
             throw IOException("Geçersiz görsel")
         }
         var sampleSize = 1
-        while (needsDownsampling(bounds.outWidth, bounds.outHeight, sampleSize * 2)) {
+        while (needsDownsampling(bounds.outWidth, bounds.outHeight, sampleSize)) {
             sampleSize *= 2
         }
         val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -344,7 +367,8 @@ class CustomSkinStore(context: Context) {
         val canonicalDirectory = directory.canonicalFile
         val file = File(canonicalDirectory, name).canonicalFile
         if (file.parentFile != canonicalDirectory ||
-            (file.extension.lowercase() != "png" && file.extension.lowercase() != "webp") || !file.isFile
+            (file.extension.lowercase() != "png" && file.extension.lowercase() != "webp") || !file.isFile ||
+            file.length() > MAX_FILE_BYTES
         ) {
             return null
         }
