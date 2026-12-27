@@ -811,18 +811,20 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun saveStateThumbnail(slot: Int) {
-        val source = synchronized(bitmapLock) {
-            bitmap?.let { Bitmap.createBitmap(it) }
-        } ?: return
         try {
-            val thumbnail = Bitmap.createScaledBitmap(source, 160, 120, true)
-            thumbnailFile(slot).outputStream().use { output ->
-                thumbnail.compress(Bitmap.CompressFormat.JPEG, 80, output)
+            val source = synchronized(bitmapLock) {
+                bitmap?.let { Bitmap.createBitmap(it) }
+            } ?: return
+            try {
+                val thumbnail = Bitmap.createScaledBitmap(source, 160, 120, true)
+                thumbnailFile(slot).outputStream().use { output ->
+                    thumbnail.compress(Bitmap.CompressFormat.JPEG, 80, output)
+                }
+                if (thumbnail !== source) thumbnail.recycle()
+            } finally {
+                source.recycle()
             }
-            if (thumbnail !== source) thumbnail.recycle()
         } catch (_: Exception) {
-        } finally {
-            source.recycle()
         }
     }
 
