@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import com.onememu.app.data.Platform
+import kotlin.math.max
 import kotlin.math.min
 
 internal data class OneMEmuRegion(
@@ -115,7 +116,7 @@ internal class OneMEmuSkinRenderer(context: Context) {
 
     private fun drawCustomOverlay(canvas: Canvas, overlay: Bitmap) {
         if (overlay.width <= 0 || overlay.height <= 0 || destination.isEmpty()) return
-        val overlayScale = min(
+        val overlayScale = max(
             destination.width() / overlay.width,
             destination.height() / overlay.height
         )
@@ -128,6 +129,7 @@ internal class OneMEmuSkinRenderer(context: Context) {
             destination.centerY() + drawnHeight / 2f
         )
         val saveCount = canvas.save()
+        canvas.clipRect(destination)
         val gameScreen = screenRect
         if (gameScreen != null && !gameScreen.isEmpty()) canvas.clipOutRect(gameScreen)
         canvas.drawBitmap(overlay, null, overlayDestination, bitmapPaint)

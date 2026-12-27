@@ -4,7 +4,13 @@ OneMEmu'da özel skinler, mevcut OneMEmu konsol skinlerinin üzerine bindirilen 
 
 ## Kolay oluşturma
 
-**Ayarlar → Kontroller → Özel kaplama skinleri → Görselden skin oluştur** seçeneğiyle gallery’den PNG, WebP veya JPEG seçebilirsin. Uygulama görseli otomatik olarak PNG’ye çevirir, paketi oluşturur ve skin’i seçili hale getirir; ZIP veya JSON oluşturman gerekmez. PNG boyutu 8 MB sınırını aşarsa görsel otomatik olarak küçültülür. Şeffaf overlay için PNG veya WebP kullanmanı öneririz; şeffaf olmayan görsellerde oyun ekranı dışındaki alanlar kaplanır.
+**Ayarlar → Kontroller → Özel kaplama skinleri → Özel skin oluştur** seçeneğiyle rehberli akış açılır:
+
+1. Konsol seç (`NES`, `SNES`, `GB`, `GBC`, `GBA`) veya `Tümü` seç.
+2. Ekran oranını seç: `9:16`, `9:19,5`, `3:4`, `16:9`, `19,5:9` veya `4:3`.
+3. Gallery’den PNG, WebP veya JPEG seç.
+
+Uygulama görseli seçilen orana göre ortalanarak kırpar, otomatik olarak PNG’ye çevirir, paketi oluşturur ve skin’i seçili hale getirir; ZIP veya JSON oluşturman gerekmez. Konsol seçimi base kaplamayı ve dokunma bölgelerini otomatik belirler; ayrı şablon adımı yoktur. Konsol bazlı skin yalnızca seçilen konsolda overlay olarak uygulanır; `Tümü` her konsolda uygulanabilir. PNG boyutu 8 MB sınırını aşarsa görsel otomatik olarak küçültülür. Şeffaf overlay için PNG veya WebP kullanmanı öneririz; şeffaf olmayan görsellerde oyun ekranı dışındaki alanlar kaplanır.
 
 ## Paket biçimi
 
@@ -24,23 +30,23 @@ landscape.png            # opsiyonel yatay varyant
   "format": 1,
   "name": "Örnek SNES Overlay",
   "author": "OneMEmu",
+  "platform": "SNES",
   "overlay": "overlay.png",
   "portrait": "portrait.png",
   "landscape": "landscape.png"
 }
 ```
 
-`overlay` alanı opsiyoneldir ve yazılmazsa `overlay.png` kullanılır; geçerli bir varsayılan overlay görseli yine de paket içinde bulunmalıdır. `portrait` ve `landscape` opsiyoneldir; alan belirtilmemişse veya dosya eksik/bozuksa o yön için varsayılan overlay kullanılır. PNG ve WebP desteklenir.
+`overlay` alanı opsiyoneldir ve yazılmazsa `overlay.png` kullanılır; geçerli bir varsayılan overlay görseli yine de paket içinde bulunmalıdır. `platform` opsiyoneldir; `NES`, `SNES`, `GB`, `GBC` veya `GBA` yazılabilir ve overlay yalnızca o konsolda uygulanır. Yazılmazsa her konsolda kullanılabilir. `portrait` ve `landscape` opsiyoneldir; alan belirtilmemişse veya dosya eksik/bozuksa o yön için varsayılan overlay kullanılır. PNG ve WebP desteklenir.
 
 ## Overlay oranları
 
-En iyi hizalama için:
+Rehberli oluşturmada kullanılabilen oranlar:
 
-- Dikey: **576×1024**
-- Yatay: **1024×576**
-- Alternatif olarak base skin ile aynı en/boy oranı
+- Dikey: **9:16**, **9:19,5**, **3:4**
+- Yatay: **16:9**, **19,5:9**, **4:3**
 
-Farklı oranlarda görseller ortalanıp ölçeklenir; ekran deliği ve düğme bölgeleri base skin geometrisiyle tam örtüşmeyebilir. Tek bir görselden otomatik skin oluştururken en iyi sonuç için yukarıdaki oranlarda şeffaf PNG kullan.
+Görsel seçilen orana göre ortalanarak kırpılır. Renderer da overlay’i base skin’in hedef alanına center-crop ile doldurur; böylece farklı oranlarda overlay base geometri dışına taşmaz ve oyun ekranı her zaman kırpılmış kalır. En iyi hizalama için base skin oranını seç: dikey **576×1024 (9:16)**, yatay **1024×576 (16:9)**.
 
 ## Oluşturma ve paylaşım
 

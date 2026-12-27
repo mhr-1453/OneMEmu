@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,7 +34,9 @@ import androidx.core.content.FileProvider
 import com.onememu.app.data.CustomSkinMetadata
 import com.onememu.app.data.CustomSkinStore
 import com.onememu.app.data.GamepadSkin
+import com.onememu.app.data.Platform
 import com.onememu.app.data.Settings
+import com.onememu.app.data.SkinAspectRatio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,6 +51,9 @@ fun CustomSkinsSection(
     val scope = rememberCoroutineScope()
     var skins by remember { mutableStateOf(emptyList<CustomSkinMetadata>()) }
     var message by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var createPlatform by remember { mutableStateOf<Platform?>(null) }
+    var createRatio by remember { mutableStateOf(SkinAspectRatio.PORTRAIT_9_16) }
 
     LaunchedEffect(Unit) {
         skins = withContext(Dispatchers.IO) { store.list() }
@@ -75,12 +82,13 @@ fun CustomSkinsSection(
         if (uri != null) {
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { store.createFromImage(uri) }
+                    runCatching { store.createFromImage(uri, createPlatform, createRatio) }
                 }
                 skins = withContext(Dispatchers.IO) { store.list() }
                 result.fold(
                     { skin ->
                         onSelect(Settings.CUSTOM_SKIN_PREFIX + skin.id)
+                        creating = false
                         message = "Skin oluşturuldu: ${skin.name}"
                     },
                     { error ->
@@ -127,12 +135,46 @@ fun CustomSkinsSection(
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            "Kolay yol: gallery’den PNG, WebP veya JPEG seç; adı ve paketi biz oluşturalım. ZIP/JSON gerekmez. İleri kullanıcılar ZIP paketini de içe aktarabilir. Dokunma bölgeleri base skin’den alınır. Görsel şeffaf değilse oyun ekranı dışındaki alanlar kaplanır; en iyi sonuç için şeffaf PNG kullan.",
+            "Rehberli yol: konsol ve ekran oranı seç, sonra gallery’den PNG, WebP veya JPEG seç. Görsel seçilen orana göre kırpılır ve paket otomatik oluşur. ZIP/JSON gerekmez. Şeffaf PNG önerilir.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
-        Button(onClick = { createLauncher.launch(arrayOf("image/*")) }) {
-            Text("Görselden skin oluştur")
+        Button(onClick = { creating = !creating }) {
+            Text(if (creating) "Oluşturmayı kapat" else "Özel skin oluştur")
+        }
+        if (creating) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("1. Konsol seç", fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf<Platform?>(null) + Platform.entries) { platform ->
+                        FilterChip(
+                            shape = RoundedCornerShape(20.dp),
+                            selected = createPlatform == platform,
+                            onClick = { createPlatform = platform },
+                            label = { Text(platform?.label ?: "Tümü") }
+                        )
+                    }
+                }
+                Text("2. Ekran oranı seç", fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(SkinAspectRatio.entries) { ratio ->
+                        FilterChip(
+                            shape = RoundedCornerShape(20.dp),
+                            selected = createRatio == ratio,
+                            onClick = { createRatio = ratio },
+                            label = { Text(ratio.label) }
+                        )
+                    }
+                }
+                Text(
+                    "Seçilen konsolun base kaplaması ve dokunma bölgeleri kullanılır. Tümü seçilirse overlay her konsolda uygulanır. Ayrı şablon adımı yok; konsol seçimi base şablonunu otomatik seçer.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                Button(onClick = { createLauncher.launch(arrayOf("image/*")) }) {
+                    Text("3. Görsel seç ve skin oluştur")
+                }
+            }
         }
         Button(
             onClick = {
@@ -150,7 +192,7 @@ fun CustomSkinsSection(
         }
         if (skins.isEmpty()) {
             Text(
-                "Henüz özel skin yok. Bir görsel seçerek veya ZIP paketi içe aktarılarak başla.",
+                "Henüz özel skin yok. Özel skin oluştur veya ZIP paketi içe aktar.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -167,6 +209,13 @@ fun CustomSkinsSection(
                     if (skin.author.isNotBlank()) {
                         Text(
                             skin.author,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
+                    skin.platform?.let { platform ->
+                        Text(
+                            "Konsol: ${platform.label}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp
                         )

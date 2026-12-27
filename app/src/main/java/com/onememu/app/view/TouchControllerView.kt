@@ -290,6 +290,11 @@ class TouchControllerView @JvmOverloads constructor(
             oneMEmuRenderer.customOverlay = null
             return
         }
+        val selectedPlatform = selectedSkin.metadata.platform
+        if (selectedPlatform != null && selectedPlatform != platform) {
+            oneMEmuRenderer.customOverlay = null
+            return
+        }
         val portrait = viewHeight > viewWidth
         oneMEmuRenderer.customOverlay = null
         try {

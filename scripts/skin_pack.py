@@ -87,6 +87,12 @@ def main():
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         if metadata.get("format") != 1:
             raise ValueError("skin.json format alanı 1 olmalı")
+        platform = metadata.get("platform")
+        if platform is not None and (
+            not isinstance(platform, str)
+            or platform.upper() not in {"NES", "SNES", "GB", "GBC", "GBA"}
+        ):
+            raise ValueError("Geçersiz platform")
         references = [image_name(metadata.get("overlay"))]
         for key in ("portrait", "landscape"):
             value = metadata.get(key)

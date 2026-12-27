@@ -22,7 +22,8 @@ private const val RENDER_MAX_PIXELS = 2_000_000L
 data class CustomSkinMetadata(
     val id: String,
     val name: String,
-    val author: String
+    val author: String,
+    val platform: Platform? = null
 )
 
 class CustomSkin(
@@ -173,7 +174,11 @@ class CustomSkinStore(context: Context) {
         }
     }
 
-    fun createFromImage(uri: Uri): CustomSkinMetadata {
+    fun createFromImage(
+        uri: Uri,
+        platform: Platform? = null,
+        aspectRatio: SkinAspectRatio? = null
+    ): CustomSkinMetadata {
         val temporary = File(root, ".create-${UUID.randomUUID()}")
         if (!temporary.mkdirs()) throw IOException("Geçici klasör oluşturulamadı")
         var installed: File? = null
@@ -181,11 +186,21 @@ class CustomSkinStore(context: Context) {
         try {
             var current = decodeForOverlay(uri)
             bitmap = current
+            if (aspectRatio != null) {
+                val cropped = centerCrop(current, aspectRatio)
+                if (cropped !== current) {
+                    val previous = current
+                    current = cropped
+                    bitmap = current
+                    previous.recycle()
+                }
+            }
             val json = JSONObject()
             json.put("format", 1)
             json.put("name", displayName(uri))
             json.put("author", "")
             json.put("overlay", "overlay.png")
+            platform?.let { json.put("platform", it.name) }
             File(temporary, "skin.json").writeText(json.toString())
             while (true) {
                 val bytes = encodePng(current)
@@ -234,6 +249,7 @@ class CustomSkinStore(context: Context) {
         json.put("format", 1)
         json.put("name", skin.metadata.name)
         json.put("author", skin.metadata.author)
+        skin.metadata.platform?.let { json.put("platform", it.name) }
         json.put("overlay", overlayName)
         if (portraitName != null) json.put("portrait", portraitName)
         if (landscapeName != null) json.put("landscape", landscapeName)
@@ -254,6 +270,26 @@ class CustomSkinStore(context: Context) {
 
     fun deletePackage(id: String) {
         directoryFor(id)?.deleteRecursively()
+    }
+
+    private fun centerCrop(bitmap: Bitmap, ratio: SkinAspectRatio): Bitmap {
+        val targetRatio = ratio.width / ratio.height
+        val sourceRatio = bitmap.width.toFloat() / bitmap.height
+        val cropWidth: Int
+        val cropHeight: Int
+        if (sourceRatio > targetRatio) {
+            cropHeight = bitmap.height
+            cropWidth = (cropHeight * targetRatio).toInt()
+                .coerceIn(1, bitmap.width)
+        } else {
+            cropWidth = bitmap.width
+            cropHeight = (cropWidth / targetRatio).toInt()
+                .coerceIn(1, bitmap.height)
+        }
+        if (cropWidth == bitmap.width && cropHeight == bitmap.height) return bitmap
+        val x = (bitmap.width - cropWidth) / 2
+        val y = (bitmap.height - cropHeight) / 2
+        return Bitmap.createBitmap(bitmap, x, y, cropWidth, cropHeight)
     }
 
     private fun encodePng(bitmap: Bitmap): ByteArray {
@@ -336,6 +372,8 @@ class CustomSkinStore(context: Context) {
                 .filter { !it.isISOControl() }.trim().take(80).ifBlank { "Özel Skin" }
             val author = json.optString("author", "")
                 .filter { !it.isISOControl() }.trim().take(80)
+            val platformName = json.optString("platform", "").uppercase()
+            val platform = Platform.entries.firstOrNull { it.name == platformName }
             val defaultFile = imageFile(directory, json.optString("overlay", "overlay.png")) ?: return null
             val portraitName = json.optString("portrait", "")
             val portraitFile = if (portraitName.isBlank()) {
@@ -350,7 +388,7 @@ class CustomSkinStore(context: Context) {
                 imageFile(directory, landscapeName)
             }
             CustomSkin(
-                CustomSkinMetadata(id, name, author),
+                CustomSkinMetadata(id, name, author, platform),
                 defaultFile,
                 portraitFile,
                 landscapeFile
