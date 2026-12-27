@@ -15,6 +15,9 @@ import java.util.zip.ZipOutputStream
 import kotlin.math.min
 import kotlin.math.sqrt
 
+private const val RENDER_MAX_DIMENSION = 1280
+private const val RENDER_MAX_PIXELS = 2_000_000L
+
 data class CustomSkinMetadata(
     val id: String,
     val name: String,
@@ -53,15 +56,15 @@ class CustomSkin(
         var bitmap = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
         val largestDimension = maxOf(bitmap.width, bitmap.height)
         val pixels = bitmap.width.toLong() * bitmap.height
-        if (largestDimension > CustomSkinStore.RENDER_MAX_DIMENSION ||
-            pixels > CustomSkinStore.RENDER_MAX_PIXELS
+        if (largestDimension > RENDER_MAX_DIMENSION ||
+            pixels > RENDER_MAX_PIXELS
         ) {
             val scale = min(
                 min(
-                    CustomSkinStore.RENDER_MAX_DIMENSION.toFloat() / bitmap.width,
-                    CustomSkinStore.RENDER_MAX_DIMENSION.toFloat() / bitmap.height
+                    RENDER_MAX_DIMENSION.toFloat() / bitmap.width,
+                    RENDER_MAX_DIMENSION.toFloat() / bitmap.height
                 ),
-                sqrt(CustomSkinStore.RENDER_MAX_PIXELS.toDouble() / pixels).toFloat()
+                sqrt(RENDER_MAX_PIXELS.toDouble() / pixels).toFloat()
             ).coerceAtMost(1f)
             val scaled = Bitmap.createScaledBitmap(
                 bitmap,
@@ -79,8 +82,8 @@ class CustomSkin(
         val divisor = sampleSize.toLong() * sampleSize
         val pixels = width.toLong() * height / divisor
         val largestDimension = maxOf(width, height) / sampleSize
-        return largestDimension > CustomSkinStore.RENDER_MAX_DIMENSION ||
-            pixels > CustomSkinStore.RENDER_MAX_PIXELS
+        return largestDimension > RENDER_MAX_DIMENSION ||
+            pixels > RENDER_MAX_PIXELS
     }
 }
 
@@ -382,8 +385,6 @@ class CustomSkinStore(context: Context) {
         const val MAX_PACKAGE_BYTES = 32 * 1024 * 1024
         const val MAX_IMAGE_DIMENSION = 2048
         const val MAX_IMAGE_PIXELS = 4_000_000L
-        const val RENDER_MAX_DIMENSION = 1280
-        const val RENDER_MAX_PIXELS = 2_000_000L
         val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,80}")
     }
 }
