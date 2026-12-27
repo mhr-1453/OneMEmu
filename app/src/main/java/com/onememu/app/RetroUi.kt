@@ -71,7 +71,7 @@ internal fun RetroHeader(onSettings: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "Retro Emulator",
+            "OneMEmu",
             color = MaterialTheme.colorScheme.onBackground,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
