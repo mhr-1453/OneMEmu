@@ -46,7 +46,7 @@ Rehberli oluşturmada kullanılabilen oranlar:
 - Dikey: **9:16**, **9:19,5**, **3:4**
 - Yatay: **16:9**, **19,5:9**, **4:3**
 
-Görsel seçilen orana göre ortalanarak kırpılır. Renderer da overlay’i base skin’in hedef alanına center-crop ile doldurur; böylece farklı oranlarda overlay base geometri dışına taşmaz ve oyun ekranı her zaman kırpılmış kalır. En iyi hizalama için base skin oranını seç: dikey **576×1024 (9:16)**, yatay **1024×576 (16:9)**.
+Görsel önce seçilen oranla ortalanarak kırpılır, sonra dikey **576×1024** ve yatay **1024×576** tuvallere center-crop ile yerleştirilir; `portrait.png` ve `landscape.png` varyantları otomatik oluşturulur. Renderer da overlay’i base skin’in hedef alanına center-crop ile doldurur; böylece farklı oranlarda overlay base geometri dışına taşmaz ve oyun ekranı her zaman kırpılmış kalır. En iyi hizalama için base skin oranını seç: dikey **576×1024 (9:16)**, yatay **1024×576 (16:9)**.
 
 ## Oluşturma ve paylaşım
 

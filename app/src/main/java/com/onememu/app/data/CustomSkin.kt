@@ -3,6 +3,9 @@ package com.onememu.app.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
@@ -182,45 +185,32 @@ class CustomSkinStore(context: Context) {
         val temporary = File(root, ".create-${UUID.randomUUID()}")
         if (!temporary.mkdirs()) throw IOException("Geçici klasör oluşturulamadı")
         var installed: File? = null
-        var bitmap: Bitmap? = null
+        val bitmaps = mutableListOf<Bitmap>()
         try {
-            var current = decodeForOverlay(uri)
-            bitmap = current
-            if (aspectRatio != null) {
-                val cropped = centerCrop(current, aspectRatio)
-                if (cropped !== current) {
-                    val previous = current
-                    current = cropped
-                    bitmap = current
-                    previous.recycle()
-                }
-            }
+            val decoded = decodeForOverlay(uri)
+            bitmaps += decoded
             val json = JSONObject()
             json.put("format", 1)
             json.put("name", displayName(uri))
             json.put("author", "")
-            json.put("overlay", "overlay.png")
+            if (aspectRatio == null) {
+                json.put("overlay", "overlay.png")
+                writePngWithSizeLimit(temporary, "overlay.png", decoded, bitmaps)
+            } else {
+                val portrait = composeOverlay(decoded, aspectRatio, true)
+                bitmaps += portrait
+                val landscape = composeOverlay(decoded, aspectRatio, false)
+                bitmaps += landscape
+                json.put("overlay", "overlay.png")
+                json.put("portrait", "portrait.png")
+                json.put("landscape", "landscape.png")
+                val defaultBitmap = if (aspectRatio.width < aspectRatio.height) portrait else landscape
+                writePngWithSizeLimit(temporary, "overlay.png", defaultBitmap, bitmaps)
+                writePngWithSizeLimit(temporary, "portrait.png", portrait, bitmaps)
+                writePngWithSizeLimit(temporary, "landscape.png", landscape, bitmaps)
+            }
             platform?.let { json.put("platform", it.name) }
             File(temporary, "skin.json").writeText(json.toString())
-            while (true) {
-                val bytes = encodePng(current)
-                if (bytes.size <= MAX_FILE_BYTES) {
-                    File(temporary, "overlay.png").writeBytes(bytes)
-                    break
-                }
-                if (maxOf(current.width, current.height) <= 512) {
-                    throw IOException("Görsel PNG boyutu çok büyük")
-                }
-                val previous = current
-                current = Bitmap.createScaledBitmap(
-                    previous,
-                    (previous.width * 0.75f).toInt().coerceAtLeast(1),
-                    (previous.height * 0.75f).toInt().coerceAtLeast(1),
-                    true
-                )
-                bitmap = current
-                if (current !== previous) previous.recycle()
-            }
             readSkin(temporary, temporary.name)
                 ?: throw IOException("Oluşturulan skin doğrulanamadı")
             val finalDirectory = File(root, UUID.randomUUID().toString())
@@ -236,7 +226,7 @@ class CustomSkinStore(context: Context) {
             if (error is IOException) throw error
             throw IOException("Görsel skin oluşturulamadı", error)
         } finally {
-            bitmap?.recycle()
+            bitmaps.forEach { it.recycle() }
         }
     }
 
@@ -272,24 +262,84 @@ class CustomSkinStore(context: Context) {
         directoryFor(id)?.deleteRecursively()
     }
 
-    private fun centerCrop(bitmap: Bitmap, ratio: SkinAspectRatio): Bitmap {
-        val targetRatio = ratio.width / ratio.height
-        val sourceRatio = bitmap.width.toFloat() / bitmap.height
-        val cropWidth: Int
-        val cropHeight: Int
-        if (sourceRatio > targetRatio) {
-            cropHeight = bitmap.height
-            cropWidth = (cropHeight * targetRatio).toInt()
-                .coerceIn(1, bitmap.width)
+    private fun composeOverlay(
+        source: Bitmap,
+        ratio: SkinAspectRatio,
+        portrait: Boolean
+    ): Bitmap {
+        val width = if (portrait) 576 else 1024
+        val height = if (portrait) 1024 else 576
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        output.eraseColor(0)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val sourceRect = compositionCrop(
+            source.width,
+            source.height,
+            ratio.width / ratio.height,
+            width.toFloat() / height
+        )
+        canvas.drawBitmap(source, sourceRect, Rect(0, 0, width, height), paint)
+        return output
+    }
+
+    private fun compositionCrop(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        compositionRatio: Float,
+        canvasRatio: Float
+    ): Rect {
+        var left = 0
+        var top = 0
+        var width = sourceWidth
+        var height = sourceHeight
+        val sourceRatio = sourceWidth.toFloat() / sourceHeight
+        if (sourceRatio > compositionRatio) {
+            width = (height * compositionRatio).toInt().coerceIn(1, sourceWidth)
+            left = (sourceWidth - width) / 2
         } else {
-            cropWidth = bitmap.width
-            cropHeight = (cropWidth / targetRatio).toInt()
-                .coerceIn(1, bitmap.height)
+            height = (width / compositionRatio).toInt().coerceIn(1, sourceHeight)
+            top = (sourceHeight - height) / 2
         }
-        if (cropWidth == bitmap.width && cropHeight == bitmap.height) return bitmap
-        val x = (bitmap.width - cropWidth) / 2
-        val y = (bitmap.height - cropHeight) / 2
-        return Bitmap.createBitmap(bitmap, x, y, cropWidth, cropHeight)
+        val composedRatio = width.toFloat() / height
+        if (composedRatio > canvasRatio) {
+            val croppedWidth = (height * canvasRatio).toInt().coerceIn(1, width)
+            left += (width - croppedWidth) / 2
+            width = croppedWidth
+        } else {
+            val croppedHeight = (width / canvasRatio).toInt().coerceIn(1, height)
+            top += (height - croppedHeight) / 2
+            height = croppedHeight
+        }
+        return Rect(left, top, left + width, top + height)
+    }
+
+    private fun writePngWithSizeLimit(
+        directory: File,
+        name: String,
+        source: Bitmap,
+        bitmaps: MutableList<Bitmap>
+    ) {
+        var current = source
+        while (true) {
+            val bytes = encodePng(current)
+            if (bytes.size <= MAX_FILE_BYTES) {
+                File(directory, name).writeBytes(bytes)
+                return
+            }
+            if (maxOf(current.width, current.height) <= 512) {
+                throw IOException("Görsel PNG boyutu çok büyük")
+            }
+            val scaled = Bitmap.createScaledBitmap(
+                current,
+                (current.width * 0.75f).toInt().coerceAtLeast(1),
+                (current.height * 0.75f).toInt().coerceAtLeast(1),
+                true
+            )
+            if (scaled === current) throw IOException("Görsel PNG boyutu çok büyük")
+            bitmaps += scaled
+            current = scaled
+        }
     }
 
     private fun encodePng(bitmap: Bitmap): ByteArray {
