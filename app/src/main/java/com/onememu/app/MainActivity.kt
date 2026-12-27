@@ -1,11 +1,14 @@
 package com.onememu.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -59,6 +62,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -87,6 +91,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.onememu.app.R
 import com.onememu.app.data.AppTheme
 import com.onememu.app.data.GameEntry
@@ -195,6 +200,8 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
     var selectedSystem by remember { mutableStateOf<Platform?>(null) }
     var pendingRemove by remember { mutableStateOf<GameEntry?>(null) }
     var actionGame by remember { mutableStateOf<GameEntry?>(null) }
+    var showScanDialog by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val reloadGames: suspend () -> Unit = {
@@ -206,11 +213,39 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
+            scanning = true
             scope.launch {
-                withContext(Dispatchers.IO) { GameLibrary.importFrom(context, uri) }
-                reloadGames()
+                try {
+                    val added = withContext(Dispatchers.IO) { GameLibrary.importFrom(context, uri) }
+                    reloadGames()
+                    Toast.makeText(context, "Tarama tamamlandı: $added yeni oyun eklendi", Toast.LENGTH_SHORT).show()
+                } catch (error: Exception) {
+                    Toast.makeText(context, "Tarama başarısız: ${error.message ?: "Bilinmeyen hata"}", Toast.LENGTH_LONG).show()
+                } finally {
+                    scanning = false
+                }
             }
         }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(context, "Dosya izni verilmedi; klasör seçiciyi kullanabilirsin", Toast.LENGTH_LONG).show()
+        }
+        picker.launch(null)
+    }
+    val requestFolderAccess: () -> Unit = {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+        } else {
+            picker.launch(null)
+        }
+    }
+    val requestAddGame: () -> Unit = {
+        showScanDialog = true
     }
 
     val openGame: (GameEntry, Boolean) -> Unit = { game, restart ->
@@ -259,7 +294,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                             games = games,
                             onPlay = playGame,
                             onLongPress = { actionGame = it },
-                            onAdd = { picker.launch(null) }
+                            onAdd = requestAddGame
                         )
                     } else {
                         RetroHomeTab(
@@ -349,7 +384,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
         floatingActionButton = {
             if (!switchMode && !landscape) {
                 ExtendedFloatingActionButton(
-                    onClick = { picker.launch(null) },
+                    onClick = requestAddGame,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                     text = { Text("Oyun ekle") },
                     shape = RoundedCornerShape(24.dp),
@@ -385,6 +420,39 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                 }
             }
         }
+    }
+
+    if (showScanDialog && !scanning) {
+        AlertDialog(
+            onDismissRequest = { showScanDialog = false },
+            title = { Text("Romlar taranıyor") },
+            text = {
+                Text("Dosya erişim izni ver ve ROM klasörünü seç. Tarama tamamlanınca oyunlar kütüphaneye eklenecek.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showScanDialog = false
+                    requestFolderAccess()
+                }) { Text("İzin ver ve klasör seç") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showScanDialog = false }) { Text("Vazgeç") }
+            }
+        )
+    }
+    if (scanning) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Romlar taranıyor") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("ROM dosyaları taranıyor, lütfen bekle…")
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {},
+            dismissButton = {}
+        )
     }
 
     actionGame?.let { game ->
