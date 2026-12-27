@@ -753,6 +753,12 @@ class EmulatorActivity : AppCompatActivity() {
         )
     }
 
+    private fun roundedButtonBackground(color: Int, density: Float): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = 20 * density
+        }
+
     private fun showStateSlots(save: Boolean) {
         val density = resources.displayMetrics.density
         val displayedBitmaps = mutableListOf<Bitmap>()
@@ -1039,6 +1045,8 @@ class EmulatorActivity : AppCompatActivity() {
             text = "Sıfırla"
             setTextColor(Color.WHITE)
             setTextSize(14f)
+            background = roundedButtonBackground(Color.rgb(58, 63, 72), density)
+            backgroundTintList = null
             setOnClickListener {
                 if (OnememuNative.nativeCheatReset()) {
                     cheatCodes.clear()
@@ -1056,7 +1064,8 @@ class EmulatorActivity : AppCompatActivity() {
         }
         val add = Button(this).apply {
             text = "Ekle"
-            setBackgroundColor(Color.rgb(191, 247, 54))
+            background = roundedButtonBackground(Color.rgb(191, 247, 54), density)
+            backgroundTintList = null
             setTextColor(Color.rgb(11, 11, 20))
             setTextSize(14f)
             setOnClickListener {

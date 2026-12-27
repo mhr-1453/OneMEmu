@@ -72,7 +72,7 @@ class TouchControllerView @JvmOverloads constructor(
         }
         if (skin == GamepadSkin.CLASSIC && viewWidth > 0 && viewHeight > viewWidth) {
             val u = minOf(viewWidth.toFloat(), viewHeight.toFloat()) / 360f
-            val bottomReserve = 140f * u
+            val bottomReserve = 180f * u
             return RectF(
                 0f,
                 0f,
