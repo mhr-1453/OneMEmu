@@ -2,6 +2,7 @@ package com.onememu.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,8 +61,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -240,6 +241,92 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
         if (entry != Tab.Systems) selectedSystem = null
     }
 
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val openSettings = {
+        context.startActivity(Intent(context, SettingsActivity::class.java))
+    }
+    val tabContent: @Composable () -> Unit = {
+        if (!libraryLoaded) {
+            EmptyState(
+                title = "Kütüphane yükleniyor",
+                message = "Oyunlar hazırlanıyor…"
+            )
+        } else {
+            when (tab) {
+                Tab.Home -> {
+                    if (switchMode) {
+                        SwitchHomeTab(
+                            games = games,
+                            onPlay = playGame,
+                            onLongPress = { actionGame = it },
+                            onAdd = { picker.launch(null) }
+                        )
+                    } else {
+                        RetroHomeTab(
+                            games = games,
+                            onPlay = playGame,
+                            onLongPress = { actionGame = it },
+                            onShowAll = { platform ->
+                                selectedSystem = platform
+                                if (platform == null) {
+                                    query = ""
+                                    tab = Tab.Search
+                                } else {
+                                    tab = Tab.Systems
+                                }
+                            }
+                        )
+                    }
+                }
+                Tab.Search -> {
+                    if (switchMode) {
+                        SwitchSearchTab(
+                            games = games,
+                            query = query,
+                            onQueryChange = { query = it },
+                            onPlay = playGame,
+                            onLongPress = { actionGame = it }
+                        )
+                    } else {
+                        SearchTab(
+                            games, query,
+                            onQueryChange = { query = it },
+                            onPlay = playGame,
+                        ) { actionGame = it }
+                    }
+                }
+                Tab.Favorites -> {
+                    if (switchMode) {
+                        SwitchFavoritesTab(
+                            games = games,
+                            onPlay = playGame,
+                            onLongPress = { actionGame = it }
+                        )
+                    } else {
+                        FavoritesTab(games, playGame) { actionGame = it }
+                    }
+                }
+                Tab.Systems -> {
+                    if (switchMode) {
+                        SwitchSystemsTab(
+                            games = games,
+                            selected = selectedSystem,
+                            onSelect = { selectedSystem = it },
+                            onPlay = playGame,
+                            onLongPress = { actionGame = it }
+                        )
+                    } else {
+                        SystemsTab(
+                            games, selectedSystem,
+                            onSelect = { selectedSystem = it },
+                            onPlay = playGame,
+                        ) { actionGame = it }
+                    }
+                }
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -247,24 +334,14 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                 SwitchBottomBar(
                     tab = tab,
                     onSelect = selectTab,
-                    onSettings = {
-                        context.startActivity(Intent(context, SettingsActivity::class.java))
-                    }
+                    onSettings = openSettings
                 )
-            } else {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp
-                ) {
-                    Tab.entries.forEach { entry ->
-                        NavigationBarItem(
-                            selected = tab == entry,
-                            onClick = { selectTab(entry) },
-                            icon = { Icon(entry.icon, contentDescription = entry.label) },
-                            label = { Text(entry.label) }
-                        )
-                    }
-                }
+            } else if (!landscape) {
+                RetroBottomBar(
+                    tab = tab,
+                    onSelect = selectTab,
+                    onSettings = openSettings
+                )
             }
         },
         floatingActionButton = {
@@ -284,92 +361,22 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
             if (switchMode) {
                 SwitchHeader()
             } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "OneMEmu",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = {
-                        context.startActivity(Intent(context, SettingsActivity::class.java))
-                    }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Ayarlar")
-                    }
-                }
+                RetroHeader(onSettings = openSettings)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (!libraryLoaded) {
-                    EmptyState(
-                        title = "Kütüphane yükleniyor",
-                        message = "Oyunlar hazırlanıyor…"
-                    )
-                } else {
-                    when (tab) {
-                        Tab.Home -> {
-                            if (switchMode) {
-                                SwitchHomeTab(
-                                    games = games,
-                                    onPlay = playGame,
-                                    onLongPress = { actionGame = it },
-                                    onAdd = { picker.launch(null) }
-                                )
-                            } else {
-                                HomeTab(games, playGame) { actionGame = it }
-                            }
-                        }
-                        Tab.Search -> {
-                            if (switchMode) {
-                                SwitchSearchTab(
-                                    games = games,
-                                    query = query,
-                                    onQueryChange = { query = it },
-                                    onPlay = playGame,
-                                    onLongPress = { actionGame = it }
-                                )
-                            } else {
-                                SearchTab(
-                                    games, query,
-                                    onQueryChange = { query = it },
-                                    onPlay = playGame,
-                                ) { actionGame = it }
-                            }
-                        }
-                        Tab.Favorites -> {
-                            if (switchMode) {
-                                SwitchFavoritesTab(
-                                    games = games,
-                                    onPlay = playGame,
-                                    onLongPress = { actionGame = it }
-                                )
-                            } else {
-                                FavoritesTab(games, playGame) { actionGame = it }
-                            }
-                        }
-                        Tab.Systems -> {
-                            if (switchMode) {
-                                SwitchSystemsTab(
-                                    games = games,
-                                    selected = selectedSystem,
-                                    onSelect = { selectedSystem = it },
-                                    onPlay = playGame,
-                                    onLongPress = { actionGame = it }
-                                )
-                            } else {
-                                SystemsTab(
-                                    games, selectedSystem,
-                                    onSelect = { selectedSystem = it },
-                                    onPlay = playGame,
-                                ) { actionGame = it }
-                            }
+                if (!switchMode && landscape) {
+                    Row(Modifier.fillMaxSize()) {
+                        RetroNavigationRail(
+                            tab = tab,
+                            onSelect = selectTab,
+                            onSettings = openSettings
+                        )
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            tabContent()
                         }
                     }
+                } else {
+                    tabContent()
                 }
             }
         }

@@ -1,0 +1,530 @@
+package com.onememu.app
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.onememu.app.data.GameEntry
+import com.onememu.app.data.Platform
+import com.onememu.app.data.ThumbnailStore
+
+@Composable
+internal fun RetroHeader(onSettings: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "Retro Emulator",
+            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onSettings) {
+            Icon(
+                Icons.Filled.Settings,
+                contentDescription = "Ayarlar",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RetroHomeTab(
+    games: List<GameEntry>,
+    onPlay: (GameEntry) -> Unit,
+    onLongPress: (GameEntry) -> Unit,
+    onShowAll: (Platform?) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val trimmed = query.trim()
+    Column(Modifier.fillMaxSize()) {
+        RetroSearchField(query, { query = it })
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                games.isEmpty() -> RetroEmptyState(
+                    title = "Oyun kütüphanen boş",
+                    message = "Oyun ekle düğmesiyle ROM klasörünü seçebilirsin."
+                )
+                trimmed.isNotEmpty() -> RetroSearchResults(
+                    games = games.filter { it.title.contains(trimmed, ignoreCase = true) },
+                    query = trimmed,
+                    onPlay = onPlay,
+                    onLongPress = onLongPress
+                )
+                else -> RetroHomeSections(games, onPlay, onLongPress, onShowAll)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetroSearchField(query: String, onQueryChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        placeholder = { Text("Oyun ara") },
+        leadingIcon = {
+            Icon(Icons.Filled.Search, contentDescription = null)
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle")
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = Color.Transparent,
+            cursorColor = MaterialTheme.colorScheme.primary
+        )
+    )
+}
+
+@Composable
+private fun RetroHomeSections(
+    games: List<GameEntry>,
+    onPlay: (GameEntry) -> Unit,
+    onLongPress: (GameEntry) -> Unit,
+    onShowAll: (Platform?) -> Unit
+) {
+    val recents = remember(games) {
+        games.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }
+    }
+    val platforms = remember(games) {
+        Platform.entries.filter { platform -> games.any { it.platform == platform } }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (recents.isNotEmpty()) {
+            item(key = "recent-header") {
+                RetroSectionHeader("SON OYNANAN OYUNLAR")
+            }
+            item(key = "recent-row") {
+                RetroGameRow(
+                    games = recents.take(8),
+                    seeAllCount = recents.size,
+                    onPlay = onPlay,
+                    onLongPress = onLongPress,
+                    onSeeAll = { onShowAll(null) }
+                )
+            }
+        }
+        platforms.forEach { platform ->
+            val platformGames = games.filter { it.platform == platform }
+            item(key = "header-${platform.name}") {
+                RetroSectionHeader(platformTitle(platform), platform)
+            }
+            item(key = "row-${platform.name}") {
+                RetroGameRow(
+                    games = platformGames.take(8),
+                    seeAllCount = platformGames.size,
+                    onPlay = onPlay,
+                    onLongPress = onLongPress,
+                    onSeeAll = { onShowAll(platform) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetroSectionHeader(title: String, platform: Platform? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (platform != null) {
+            ConsoleIcon(platform, Modifier.size(26.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            title,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun platformTitle(platform: Platform): String = when (platform) {
+    Platform.NES -> "NINTENDO NES"
+    Platform.SNES -> "NINTENDO SNES"
+    Platform.GB -> "GAME BOY"
+    Platform.GBC -> "GAME BOY COLOR"
+    Platform.GBA -> "GAME BOY ADVANCE"
+}
+
+@Composable
+private fun RetroGameRow(
+    games: List<GameEntry>,
+    seeAllCount: Int,
+    onPlay: (GameEntry) -> Unit,
+    onLongPress: (GameEntry) -> Unit,
+    onSeeAll: () -> Unit
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        lazyItems(games, key = { it.path }) { game ->
+            RetroGameCard(
+                game = game,
+                onClick = { onPlay(game) },
+                onLongClick = { onLongPress(game) }
+            )
+        }
+        item(key = "see-all") {
+            RetroSeeAllCard(seeAllCount, onSeeAll)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RetroGameCard(
+    game: GameEntry,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier.width(132.dp).height(176.dp)
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    ) {
+        RetroPoster(game, Modifier.matchParentSize())
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.68f))
+                .padding(horizontal = 8.dp, vertical = 7.dp)
+        ) {
+            Text(
+                game.title,
+                color = Color.White,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun RetroPoster(game: GameEntry, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var bitmap by remember(game.path) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(game.path) {
+        bitmap = runCatching { ThumbnailStore.load(context, game) }.getOrNull()
+    }
+    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+        val image = bitmap
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = game.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color(game.platform.color).copy(alpha = 0.30f)),
+                contentAlignment = Alignment.Center
+            ) {
+                ConsoleIcon(game.platform, Modifier.size(42.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetroSeeAllCard(count: Int, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .width(132.dp)
+            .height(176.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Tümü gör\n($count)",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun RetroSearchResults(
+    games: List<GameEntry>,
+    query: String,
+    onPlay: (GameEntry) -> Unit,
+    onLongPress: (GameEntry) -> Unit
+) {
+    if (games.isEmpty()) {
+        RetroEmptyState(
+            title = "Sonuç yok",
+            message = "\"$query\" ile eşleşen oyun bulunamadı."
+        )
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "${games.size} sonuç",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 132.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            gridItems(games, key = { it.path }) { game ->
+                RetroGameCard(
+                    game = game,
+                    onClick = { onPlay(game) },
+                    onLongClick = { onLongPress(game) },
+                    modifier = Modifier.fillMaxWidth().height(176.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetroEmptyState(title: String, message: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            Icons.Filled.Gamepad,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(42.dp)
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            message,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp
+        )
+    }
+}
+
+@Composable
+internal fun RetroBottomBar(
+    tab: Tab,
+    onSelect: (Tab) -> Unit,
+    onSettings: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    RoundedCornerShape(24.dp)
+                )
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Tab.entries.forEach { entry ->
+                RetroNavIcon(
+                    icon = entry.icon,
+                    label = entry.label,
+                    selected = tab == entry,
+                    onClick = { onSelect(entry) }
+                )
+            }
+            RetroNavIcon(
+                icon = Icons.Filled.Settings,
+                label = "Ayarlar",
+                selected = false,
+                onClick = onSettings
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RetroNavigationRail(
+    tab: Tab,
+    onSelect: (Tab) -> Unit,
+    onSettings: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(72.dp)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Tab.entries.forEach { entry ->
+            RetroNavIcon(
+                icon = entry.icon,
+                label = entry.label,
+                selected = tab == entry,
+                onClick = { onSelect(entry) }
+            )
+        }
+        RetroNavIcon(
+            icon = Icons.Filled.Settings,
+            label = "Ayarlar",
+            selected = false,
+            onClick = onSettings
+        )
+    }
+}
+
+@Composable
+private fun RetroNavIcon(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(shape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                else Color.Transparent
+            )
+            .then(
+                if (selected) {
+                    Modifier.border(
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
