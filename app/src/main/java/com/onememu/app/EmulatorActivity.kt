@@ -620,9 +620,6 @@ class EmulatorActivity : AppCompatActivity() {
             OnememuNative.nativeSetFastForward(enabled)
             toast(if (enabled) "Hızlı ileri açık" else "Hızlı ileri kapalı")
         }
-        addMenuItem(content, android.R.drawable.ic_menu_preferences, "Kontrolleri düzenle") {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
         addMenuItem(content, android.R.drawable.ic_menu_info_details, "Ayarlar") {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -746,12 +743,12 @@ class EmulatorActivity : AppCompatActivity() {
         toast(if (muted) "Ses kapatıldı" else "Ses açıldı")
     }
 
-    private fun styleDialog(dialog: AlertDialog) {
+    private fun styleDialog(dialog: AlertDialog, cornerRadiusDp: Float = 28f) {
         val density = resources.displayMetrics.density
         dialog.window?.setBackgroundDrawable(
             GradientDrawable().apply {
                 setColor(Color.rgb(25, 27, 32))
-                cornerRadius = 28 * density
+                cornerRadius = cornerRadiusDp * density
             }
         )
     }
@@ -986,7 +983,7 @@ class EmulatorActivity : AppCompatActivity() {
             )
             background = GradientDrawable().apply {
                 setColor(Color.rgb(25, 27, 32))
-                cornerRadius = 28 * density
+                cornerRadius = 36 * density
             }
         }
         container.addView(
@@ -1096,7 +1093,7 @@ class EmulatorActivity : AppCompatActivity() {
             .setView(container)
             .setNegativeButton("Kapat", null)
             .create()
-        styleDialog(dialog)
+        styleDialog(dialog, 36f)
         dialog.setOnDismissListener { rowUpdaters.clear() }
         dialog.show()
         loadReadyCheats(status, list, cheatScroll, density, rowUpdaters, manualCheatCodes)
@@ -1245,7 +1242,7 @@ class EmulatorActivity : AppCompatActivity() {
             )
             background = GradientDrawable().apply {
                 setColor(Color.rgb(36, 39, 46))
-                cornerRadius = 16 * density
+                cornerRadius = 20 * density
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

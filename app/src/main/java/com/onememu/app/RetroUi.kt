@@ -541,7 +541,7 @@ internal fun RetroBottomBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Tab.entries.filterNot { it == Tab.Search }.forEach { entry ->
+            Tab.entries.filterNot { it == Tab.Search || it == Tab.Recents }.forEach { entry ->
                 RetroNavIcon(
                     icon = entry.icon,
                     label = entry.label,
@@ -578,7 +578,7 @@ internal fun RetroNavigationRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Tab.entries.forEach { entry ->
+        Tab.entries.filterNot { it == Tab.Recents }.forEach { entry ->
             RetroNavIcon(
                 icon = entry.icon,
                 label = entry.label,

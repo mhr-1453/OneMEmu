@@ -178,6 +178,7 @@ internal fun pinGame(context: Context, game: GameEntry) {
 /** Bottom navigation destinations: Ana Sayfa / Arama / Favoriler / Sistemler. */
 internal enum class Tab(val label: String, val icon: ImageVector) {
     Home("Ana Sayfa", Icons.Filled.Home),
+    Recents("Son Oynananlar", Icons.Filled.PlayArrow),
     Search("Arama", Icons.Filled.Search),
     Favorites("Favoriler", Icons.Filled.Favorite),
     Systems("Sistemler", Icons.Filled.Gamepad)
@@ -283,7 +284,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                                 selectedSystem = platform
                                 if (platform == null) {
                                     query = ""
-                                    tab = Tab.Search
+                                    tab = Tab.Recents
                                 } else {
                                     tab = Tab.Systems
                                 }
@@ -293,6 +294,11 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                         )
                     }
                 }
+                Tab.Recents -> RecentsTab(
+                    games = games,
+                    onPlay = playGame,
+                    onLongPress = { actionGame = it }
+                )
                 Tab.Search -> {
                     if (switchMode) {
                         SwitchSearchTab(
@@ -524,6 +530,33 @@ private fun HomeTab(
                     visibleCount = minOf(visibleCount + GAME_PAGE_SIZE, games.size)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RecentsTab(
+    games: List<GameEntry>,
+    onPlay: (GameEntry) -> Unit,
+    onLongPress: (GameEntry) -> Unit
+) {
+    val recents = remember(games) {
+        games.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "Son Oynananlar • ${recents.size}",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+        )
+        if (recents.isEmpty()) {
+            EmptyState(
+                title = "Son oynanan oyun yok",
+                message = "Bir oyun açtığında burada görünecek."
+            )
+        } else {
+            GameGrid(recents, onPlay, onLongPress)
         }
     }
 }

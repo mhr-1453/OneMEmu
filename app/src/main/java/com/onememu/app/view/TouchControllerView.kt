@@ -66,12 +66,22 @@ class TouchControllerView @JvmOverloads constructor(
 
     private val oneMEmuRenderer = OneMEmuSkinRenderer(context)
 
-    fun currentScreenRect(): RectF? =
+    fun currentScreenRect(): RectF? {
         if (skin == GamepadSkin.ONEMEMU && oneMEmuRenderer.isActive) {
-            oneMEmuRenderer.screenRect?.let { RectF(it) }
-        } else {
-            null
+            return oneMEmuRenderer.screenRect?.let { RectF(it) }
         }
+        if (skin == GamepadSkin.CLASSIC && viewWidth > 0 && viewHeight > viewWidth) {
+            val u = minOf(viewWidth.toFloat(), viewHeight.toFloat()) / 360f
+            val bottomReserve = 140f * u
+            return RectF(
+                0f,
+                0f,
+                viewWidth.toFloat(),
+                (viewHeight - bottomReserve).coerceAtLeast(viewWidth.toFloat())
+            )
+        }
+        return null
+    }
 
     private enum class FaceLayout { DIAMOND, NES, GAMEBOY, GBC, GBA }
 
