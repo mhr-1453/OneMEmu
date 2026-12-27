@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -11,6 +12,8 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlin.math.min
+import kotlin.math.sqrt
 
 data class CustomSkinMetadata(
     val id: String,
@@ -113,6 +116,44 @@ class CustomSkinStore(context: Context) {
         }
     }
 
+    fun createFromImage(uri: Uri): CustomSkinMetadata {
+        val temporary = File(root, ".create-${UUID.randomUUID()}")
+        if (!temporary.mkdirs()) throw IOException("Geçici klasör oluşturulamadı")
+        var installed: File? = null
+        var bitmap: Bitmap? = null
+        try {
+            val decoded = decodeForOverlay(uri)
+            bitmap = decoded
+            val json = JSONObject()
+            json.put("format", 1)
+            json.put("name", displayName(uri))
+            json.put("author", "")
+            json.put("overlay", "overlay.png")
+            File(temporary, "skin.json").writeText(json.toString())
+            File(temporary, "overlay.png").outputStream().use { output ->
+                if (!decoded.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                    throw IOException("Görsel PNG’ye çevrilemedi")
+                }
+            }
+            readSkin(temporary, temporary.name)
+                ?: throw IOException("Oluşturulan skin doğrulanamadı")
+            val finalDirectory = File(root, UUID.randomUUID().toString())
+            installed = finalDirectory
+            if (!temporary.renameTo(finalDirectory)) {
+                throw IOException("Skin paketi saklanamadı")
+            }
+            return readSkin(finalDirectory, finalDirectory.name)?.metadata
+                ?: throw IOException("Skin paketi doğrulanamadı")
+        } catch (error: Exception) {
+            temporary.deleteRecursively()
+            installed?.deleteRecursively()
+            if (error is IOException) throw error
+            throw IOException("Görsel skin oluşturulamadı", error)
+        } finally {
+            bitmap?.recycle()
+        }
+    }
+
     fun exportPackage(id: String): File {
         val skin = load(id) ?: throw IllegalArgumentException("Skin bulunamadı")
         val overlayName = imageEntryName("overlay", skin.defaultOverlay)
@@ -142,6 +183,70 @@ class CustomSkinStore(context: Context) {
 
     fun deletePackage(id: String) {
         directoryFor(id)?.deleteRecursively()
+    }
+
+    private fun decodeForOverlay(uri: Uri): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        appContext.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        } ?: throw IOException("Görsel açılamadı")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IOException("Geçersiz görsel")
+        }
+        var sampleSize = 1
+        while (needsDownsampling(bounds.outWidth, bounds.outHeight, sampleSize * 2)) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        var bitmap = appContext.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: throw IOException("Görsel okunamadı")
+        val largestDimension = maxOf(bitmap.width, bitmap.height)
+        val pixels = bitmap.width.toLong() * bitmap.height
+        if (largestDimension > MAX_IMAGE_DIMENSION || pixels > MAX_IMAGE_PIXELS) {
+            val scale = min(
+                min(
+                    MAX_IMAGE_DIMENSION.toFloat() / bitmap.width,
+                    MAX_IMAGE_DIMENSION.toFloat() / bitmap.height
+                ),
+                sqrt(MAX_IMAGE_PIXELS.toDouble() / pixels).toFloat()
+            ).coerceAtMost(1f)
+            val scaled = Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+            if (scaled !== bitmap) bitmap.recycle()
+            bitmap = scaled
+        }
+        return bitmap
+    }
+
+    private fun needsDownsampling(width: Int, height: Int, sampleSize: Int): Boolean {
+        val divisor = sampleSize.toLong() * sampleSize
+        val pixels = width.toLong() * height / divisor
+        val largestDimension = maxOf(width, height) / sampleSize
+        return largestDimension > MAX_IMAGE_DIMENSION || pixels > MAX_IMAGE_PIXELS
+    }
+
+    private fun displayName(uri: Uri): String {
+        var name: String? = null
+        appContext.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) name = cursor.getString(0)
+        }
+        return name?.substringBeforeLast('.')
+            ?.filter { !it.isISOControl() }
+            ?.trim()
+            ?.take(80)
+            ?.ifBlank { "Benim Skinim" }
+            ?: "Benim Skinim"
     }
 
     private fun readSkin(directory: File, id: String): CustomSkin? {

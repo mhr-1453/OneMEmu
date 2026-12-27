@@ -63,6 +63,28 @@ fun CustomSkinsSection(
         }
     }
 
+    val createLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { store.createFromImage(uri) }
+                }
+                skins = store.list()
+                result.fold(
+                    { skin ->
+                        onSelect(Settings.CUSTOM_SKIN_PREFIX + skin.id)
+                        message = "Skin oluşturuldu: ${skin.name}"
+                    },
+                    { error ->
+                        message = "Skin oluşturulamadı: ${error.message ?: "Bilinmeyen hata"}"
+                    }
+                )
+            }
+        }
+    }
+
     val shareSkin: (CustomSkinMetadata) -> Unit = { skin ->
         scope.launch {
             try {
@@ -103,10 +125,13 @@ fun CustomSkinsSection(
             fontSize = 12.sp
         )
         Text(
-            "ZIP yapısı: skin.json (format: 1, name, overlay) + overlay.png/WebP. İsteğe bağlı portrait ve landscape varyantları eklenebilir.",
+            "Kolay yol: gallery’den bir görsel seç; adı ve paketi biz oluşturalım. ZIP veya JSON gerekmez. İleri kullanıcılar ZIP paketini de içe aktarabilir.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
+        Button(onClick = { createLauncher.launch(arrayOf("image/*")) }) {
+            Text("Görselden skin oluştur")
+        }
         Button(
             onClick = {
                 importLauncher.launch(
@@ -123,7 +148,7 @@ fun CustomSkinsSection(
         }
         if (skins.isEmpty()) {
             Text(
-                "Henüz özel skin yok. ZIP paketini içe aktararak başla.",
+                "Henüz özel skin yok. Bir görsel seçerek veya ZIP paketi içe aktarılarak başla.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
