@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import com.onememu.app.data.Platform
-import kotlin.math.max
 import kotlin.math.min
 
 internal data class OneMEmuRegion(
@@ -40,7 +39,6 @@ internal class OneMEmuSkinRenderer(context: Context) {
     private var scale = 1f
     private var currentSpec: SkinSpec? = null
     private var currentBitmap: Bitmap? = null
-    var customOverlay: Bitmap? = null
     private var currentDpad: OneMEmuRegion? = null
     private var currentRegions: List<OneMEmuRegion> = emptyList()
 
@@ -94,7 +92,6 @@ internal class OneMEmuSkinRenderer(context: Context) {
         val bitmap = currentBitmap ?: return
         drawBackgroundBars(canvas, spec.background)
         canvas.drawBitmap(bitmap, null, destination, bitmapPaint)
-        customOverlay?.let { drawCustomOverlay(canvas, it) }
 
         val dpad = currentDpad
         if (dpad != null && pressedIds.any { it in BTN_UP..BTN_RIGHT }) {
@@ -112,28 +109,6 @@ internal class OneMEmuSkinRenderer(context: Context) {
         currentRegions.forEach { region ->
             if (region.ids.any { pressedIds.contains(it) }) drawPressed(canvas, region)
         }
-    }
-
-    private fun drawCustomOverlay(canvas: Canvas, overlay: Bitmap) {
-        if (overlay.width <= 0 || overlay.height <= 0 || destination.isEmpty()) return
-        val overlayScale = max(
-            destination.width() / overlay.width,
-            destination.height() / overlay.height
-        )
-        val drawnWidth = overlay.width * overlayScale
-        val drawnHeight = overlay.height * overlayScale
-        val overlayDestination = RectF(
-            destination.centerX() - drawnWidth / 2f,
-            destination.centerY() - drawnHeight / 2f,
-            destination.centerX() + drawnWidth / 2f,
-            destination.centerY() + drawnHeight / 2f
-        )
-        val saveCount = canvas.save()
-        canvas.clipRect(destination)
-        val gameScreen = screenRect
-        if (gameScreen != null && !gameScreen.isEmpty()) canvas.clipOutRect(gameScreen)
-        canvas.drawBitmap(overlay, null, overlayDestination, bitmapPaint)
-        canvas.restoreToCount(saveCount)
     }
 
     private fun drawBackgroundBars(canvas: Canvas, color: Int) {

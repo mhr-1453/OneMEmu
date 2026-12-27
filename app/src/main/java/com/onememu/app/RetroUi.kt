@@ -29,8 +29,10 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -92,25 +94,29 @@ internal fun RetroHomeTab(
     games: List<GameEntry>,
     onPlay: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit,
-    onShowAll: (Platform?) -> Unit
+    onShowAll: (Platform?) -> Unit,
+    showSearch: Boolean = true,
+    rowLimit: Int = 8
 ) {
     var query by remember { mutableStateOf("") }
     val trimmed = query.trim()
     Column(Modifier.fillMaxSize()) {
-        RetroSearchField(query, { query = it })
+        if (showSearch) {
+            RetroSearchField(query, { query = it })
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 games.isEmpty() -> RetroEmptyState(
                     title = "Oyun kütüphanen boş",
                     message = "Oyun ekle düğmesiyle ROM klasörünü seçebilirsin."
                 )
-                trimmed.isNotEmpty() -> RetroSearchResults(
+                trimmed.isNotEmpty() && showSearch -> RetroSearchResults(
                     games = games.filter { it.title.contains(trimmed, ignoreCase = true) },
                     query = trimmed,
                     onPlay = onPlay,
                     onLongPress = onLongPress
                 )
-                else -> RetroHomeSections(games, onPlay, onLongPress, onShowAll)
+                else -> RetroHomeSections(games, onPlay, onLongPress, onShowAll, rowLimit)
             }
         }
     }
@@ -154,7 +160,8 @@ private fun RetroHomeSections(
     games: List<GameEntry>,
     onPlay: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit,
-    onShowAll: (Platform?) -> Unit
+    onShowAll: (Platform?) -> Unit,
+    rowLimit: Int
 ) {
     val recents = remember(games) {
         games.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }
@@ -173,7 +180,7 @@ private fun RetroHomeSections(
             }
             item(key = "recent-row") {
                 RetroGameRow(
-                    games = recents.take(8),
+                    games = recents.take(rowLimit),
                     seeAllCount = recents.size,
                     onPlay = onPlay,
                     onLongPress = onLongPress,
@@ -188,7 +195,7 @@ private fun RetroHomeSections(
             }
             item(key = "row-${platform.name}") {
                 RetroGameRow(
-                    games = platformGames.take(8),
+                    games = platformGames.take(rowLimit),
                     seeAllCount = platformGames.size,
                     onPlay = onPlay,
                     onLongPress = onLongPress,
@@ -477,6 +484,7 @@ internal fun RetroNavigationRail(
         modifier = Modifier
             .fillMaxHeight()
             .width(72.dp)
+            .clip(RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
             .background(MaterialTheme.colorScheme.surface)
             .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -495,6 +503,53 @@ internal fun RetroNavigationRail(
             label = "Ayarlar",
             selected = false,
             onClick = onSettings
+        )
+    }
+}
+
+@Composable
+internal fun RetroLandscapeActions(
+    onAdd: () -> Unit,
+    onFavorites: () -> Unit,
+    onSearch: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(72.dp)
+            .padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        RetroActionIcon(Icons.Filled.Add, "Oyun ekle", onAdd)
+        RetroActionIcon(Icons.Filled.Favorite, "Favoriler", onFavorites)
+        RetroActionIcon(Icons.Filled.Search, "Arama", onSearch)
+    }
+}
+
+@Composable
+private fun RetroActionIcon(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

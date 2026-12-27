@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "name": "OneMEmu SNES Overlay Örneği",
-  "author": "OneMEmu",
-  "platform": "SNES",
-  "overlay": "overlay.png",
-  "portrait": "portrait.png",
-  "landscape": "landscape.png"
-}

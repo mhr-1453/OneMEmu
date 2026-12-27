@@ -274,7 +274,9 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                                 } else {
                                     tab = Tab.Systems
                                 }
-                            }
+                            },
+                            showSearch = !landscape,
+                            rowLimit = if (landscape) 5 else 8
                         )
                     }
                 }
@@ -345,7 +347,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
             }
         },
         floatingActionButton = {
-            if (!switchMode) {
+            if (!switchMode && !landscape) {
                 ExtendedFloatingActionButton(
                     onClick = { picker.launch(null) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -357,25 +359,30 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (switchMode) {
-                SwitchHeader()
-            } else {
-                RetroHeader(onSettings = openSettings)
+        if (!switchMode && landscape) {
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                RetroNavigationRail(
+                    tab = tab,
+                    onSelect = selectTab,
+                    onSettings = openSettings
+                )
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    tabContent()
+                }
+                RetroLandscapeActions(
+                    onAdd = { picker.launch(null) },
+                    onFavorites = { selectTab(Tab.Favorites) },
+                    onSearch = { selectTab(Tab.Search) }
+                )
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (!switchMode && landscape) {
-                    Row(Modifier.fillMaxSize()) {
-                        RetroNavigationRail(
-                            tab = tab,
-                            onSelect = selectTab,
-                            onSettings = openSettings
-                        )
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
-                            tabContent()
-                        }
-                    }
+        } else {
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (switchMode) {
+                    SwitchHeader()
                 } else {
+                    RetroHeader(onSettings = openSettings)
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     tabContent()
                 }
             }

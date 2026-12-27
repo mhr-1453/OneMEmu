@@ -370,13 +370,6 @@ private fun ControlsSettings() {
                 fontSize = 12.sp
             )
         }
-        CustomSkinsSection(
-            selectedId = skinSelection,
-            onSelect = { id ->
-                skinSelection = id
-                Settings.setGamepadSkinId(context, id)
-            }
-        )
     }
 }
 
