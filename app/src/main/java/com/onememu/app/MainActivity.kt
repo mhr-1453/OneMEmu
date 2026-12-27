@@ -288,7 +288,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                                     tab = Tab.Systems
                                 }
                             },
-                            showSearch = !landscape,
+                            showSearch = true,
                             rowLimit = if (landscape) 5 else 8
                         )
                     }
@@ -391,7 +391,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                 if (switchMode) {
                     SwitchHeader()
                 } else {
-                    RetroHeader(onSettings = openSettings)
+                    RetroHeader()
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     tabContent()

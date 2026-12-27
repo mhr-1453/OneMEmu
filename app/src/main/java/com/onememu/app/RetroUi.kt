@@ -71,7 +71,7 @@ import com.onememu.app.data.Platform
 import com.onememu.app.data.ThumbnailStore
 
 @Composable
-internal fun RetroHeader(onSettings: () -> Unit) {
+internal fun RetroHeader() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -84,14 +84,6 @@ internal fun RetroHeader(onSettings: () -> Unit) {
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onSettings) {
-            Icon(
-                Icons.Filled.Settings,
-                contentDescription = "Ayarlar",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 
@@ -549,7 +541,7 @@ internal fun RetroBottomBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Tab.entries.forEach { entry ->
+            Tab.entries.filterNot { it == Tab.Search }.forEach { entry ->
                 RetroNavIcon(
                     icon = entry.icon,
                     label = entry.label,
@@ -578,6 +570,10 @@ internal fun RetroNavigationRail(
             .width(64.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surface)
+            .border(
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                RoundedCornerShape(24.dp)
+            )
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
