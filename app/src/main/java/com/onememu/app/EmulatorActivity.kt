@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
@@ -21,10 +22,12 @@ import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -34,6 +37,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.onememu.app.core.OnememuNative
+import com.onememu.app.data.CheatDatabase
 import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.Platform
 import com.onememu.app.data.RetroArchShader
@@ -298,7 +302,6 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun startEmulation() {
-        toast("Oyun yükleniyor…")
         loadExecutor.execute {
             try {
                 startEmulationUnsafe()
@@ -709,24 +712,118 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun showStateSlots(save: Boolean) {
-        val items = (1..4).map { slot ->
-            val file = stateFile(slot)
-            val status = if (file.exists()) {
-                SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
-                    .format(Date(file.lastModified()))
-            } else {
-                "Boş"
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                (20 * density).toInt(),
+                (20 * density).toInt(),
+                (20 * density).toInt(),
+                (20 * density).toInt()
+            )
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 27, 32))
+                cornerRadius = 24 * density
             }
-            "Durum $slot\n$status"
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(if (save) "← Kaydet" else "← Yükle")
-            .setItems(items) { _, which ->
-                val slot = which + 1
-                if (save) saveState(slot) else loadState(slot)
+        }
+        container.addView(
+            TextView(this).apply {
+                text = if (save) "← Kaydet" else "← Yükle"
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                setPadding(0, 0, 0, (16 * density).toInt())
             }
+        )
+        val dialog = AlertDialog.Builder(this)
+            .setView(container)
             .setNegativeButton("Kapat", null)
-            .show()
+            .create()
+        (1..4).forEach { slot ->
+            val file = stateFile(slot)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+            }
+            val image = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    (96 * density).toInt(),
+                    (72 * density).toInt()
+                )
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(Color.rgb(36, 39, 46))
+                val thumbnail = thumbnailFile(slot)
+                val decoded = if (thumbnail.exists()) {
+                    BitmapFactory.decodeFile(thumbnail.absolutePath)
+                } else {
+                    null
+                }
+                if (decoded != null) {
+                    setImageBitmap(decoded)
+                } else {
+                    setImageResource(android.R.drawable.ic_menu_gallery)
+                    setColorFilter(Color.DKGRAY)
+                }
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+                setPadding((12 * density).toInt(), 0, 0, 0)
+            }
+            texts.addView(
+                TextView(this).apply {
+                    text = "Durum $slot"
+                    setTextColor(Color.WHITE)
+                    textSize = 16f
+                }
+            )
+            texts.addView(
+                TextView(this).apply {
+                    text = if (file.exists()) {
+                        SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
+                            .format(Date(file.lastModified()))
+                    } else {
+                        "Boş"
+                    }
+                    setTextColor(Color.LTGRAY)
+                    textSize = 13f
+                    setPadding(0, (4 * density).toInt(), 0, 0)
+                }
+            )
+            row.addView(image)
+            row.addView(texts)
+            row.setOnClickListener {
+                if (save) saveState(slot) else loadState(slot)
+                dialog.dismiss()
+            }
+            container.addView(row)
+        }
+        dialog.show()
+    }
+
+    private fun thumbnailFile(slot: Int): File {
+        val dir = File(getExternalFilesDir(null), "states").apply { mkdirs() }
+        return File(dir, File(romPath).nameWithoutExtension + ".state$slot.jpg")
+    }
+
+    private fun saveStateThumbnail(slot: Int) {
+        val source = synchronized(bitmapLock) {
+            bitmap?.let { Bitmap.createBitmap(it) }
+        } ?: return
+        try {
+            val thumbnail = Bitmap.createScaledBitmap(source, 160, 120, true)
+            thumbnailFile(slot).outputStream().use { output ->
+                thumbnail.compress(Bitmap.CompressFormat.JPEG, 80, output)
+            }
+            if (thumbnail !== source) thumbnail.recycle()
+        } catch (_: Exception) {
+        } finally {
+            source.recycle()
+        }
     }
 
     private fun stateFile(slot: Int = 1): File {
@@ -742,6 +839,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         try {
             stateFile(slot).writeBytes(bytes)
+            saveStateThumbnail(slot)
             toast("Durum $slot kaydedildi")
         } catch (_: Exception) {
             toast("Durum kaydedilemedi")
@@ -762,38 +860,210 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun showCheats() {
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                (20 * density).toInt(),
+                (20 * density).toInt(),
+                (20 * density).toInt(),
+                (20 * density).toInt()
+            )
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 27, 32))
+                cornerRadius = 24 * density
+            }
+        }
+        container.addView(
+            TextView(this).apply {
+                text = "Hileler"
+                setTextColor(Color.WHITE)
+                textSize = 20f
+            }
+        )
+        val status = TextView(this).apply {
+            text = "Hazır hileler yükleniyor…"
+            setTextColor(Color.LTGRAY)
+            textSize = 13f
+            setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+        }
+        container.addView(status)
+        container.addView(
+            TextView(this).apply {
+                text = "Tüm oyunları tara"
+                setTextColor(Color.rgb(191, 247, 54))
+                textSize = 14f
+                setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
+                setOnClickListener { scanAllGames(status) }
+            }
+        )
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        container.addView(
+            ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (300 * density).toInt()
+                )
+                addView(list)
+            }
+        )
         val input = EditText(this).apply {
-            hint = "Libretro cheat kodu"
+            hint = "Özel cheat kodu"
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            setPadding(0, (12 * density).toInt(), 0, (12 * density).toInt())
         }
-        AlertDialog.Builder(this)
-            .setTitle("Hileler (${cheatCodes.size})")
-            .setView(input)
-            .setPositiveButton("Ekle") { _, _ ->
-                val code = input.text.toString().trim()
-                if (code.isEmpty()) {
-                    toast("Cheat kodu gir")
-                } else {
-                    val index = cheatCodes.size
-                    if (OnememuNative.nativeCheatSet(index, true, code)) {
-                        cheatCodes.add(code)
-                        toast("Hile eklendi")
-                    } else {
-                        toast("Cheat eklenemedi; çekirdek desteklemiyor olabilir")
-                    }
-                }
-            }
-            .setNeutralButton("Tümünü sıfırla") { _, _ ->
+        container.addView(input)
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val reset = Button(this).apply {
+            text = "Tümünü sıfırla"
+            setTextColor(Color.WHITE)
+            setOnClickListener {
                 if (OnememuNative.nativeCheatReset()) {
                     cheatCodes.clear()
-                    toast("Hileler sıfırlandı")
+                    status.text = "Hileler sıfırlandı"
                 } else {
-                    toast("Cheat desteklenmiyor")
+                    status.text = "Cheat desteklenmiyor"
                 }
             }
+        }
+        val add = Button(this).apply {
+            text = "Ekle"
+            setBackgroundColor(Color.rgb(191, 247, 54))
+            setTextColor(Color.rgb(11, 11, 20))
+            setOnClickListener {
+                val code = input.text.toString().trim()
+                if (code.isEmpty()) {
+                    status.text = "Cheat kodu gir"
+                } else if (OnememuNative.nativeCheatSet(cheatCodes.size, true, code)) {
+                    cheatCodes.add(code)
+                    input.text.clear()
+                    status.text = "Hile eklendi"
+                } else {
+                    status.text = "Cheat eklenemedi; çekirdek desteklemiyor olabilir"
+                }
+            }
+        }
+        buttons.addView(reset)
+        buttons.addView(add)
+        container.addView(buttons)
+        val dialog = AlertDialog.Builder(this)
+            .setView(container)
             .setNegativeButton("Kapat", null)
-            .show()
+            .create()
+        dialog.show()
+        loadReadyCheats(status, list, density)
+    }
+
+    private fun loadReadyCheats(status: TextView, list: LinearLayout, density: Float) {
+        val platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
+        if (platform == null) {
+            status.text = "Bu platform için cheat veritabanı yok"
+            return
+        }
+        loadExecutor.execute {
+            try {
+                val cheats = CheatDatabase.findCheats(platform, File(romPath).nameWithoutExtension)
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    list.removeAllViews()
+                    if (cheats.isEmpty()) {
+                        status.text = "Hazır cheat bulunamadı"
+                    } else {
+                        status.text = "${cheats.size} hazır cheat bulundu. Uygulamak için dokun."
+                        cheats.forEach { item ->
+                            list.addView(
+                                createCheatRow(item.description, item.code, density) {
+                                    if (OnememuNative.nativeCheatSet(cheatCodes.size, true, item.code)) {
+                                        cheatCodes.add(item.code)
+                                        toast("Hile eklendi: ${item.description}")
+                                    } else {
+                                        toast("Cheat eklenemedi")
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    status.text = "Veritabanına ulaşılamadı: ${error.message ?: "bilinmeyen hata"}"
+                }
+            }
+        }
+    }
+
+    private fun scanAllGames(status: TextView) {
+        loadExecutor.execute {
+            val games = GameLibrary.load(this@EmulatorActivity)
+            if (games.isEmpty()) {
+                mainHandler.post { status.text = "Kütüphane boş" }
+            } else {
+                var matches = 0
+                games.forEachIndexed { index, game ->
+                    try {
+                        val cheats = CheatDatabase.findCheats(
+                            game.platform,
+                            File(game.path).nameWithoutExtension
+                        )
+                        if (cheats.isNotEmpty()) matches++
+                    } catch (_: Exception) {
+                    }
+                    mainHandler.post {
+                        status.text = "Taranıyor: ${index + 1}/${games.size}"
+                    }
+                }
+                mainHandler.post {
+                    status.text = "$matches/${games.size} oyunda hazır cheat bulundu"
+                }
+            }
+        }
+    }
+
+    private fun createCheatRow(
+        description: String,
+        code: String,
+        density: Float,
+        onClick: () -> Unit
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                (12 * density).toInt(),
+                (10 * density).toInt(),
+                (12 * density).toInt(),
+                (10 * density).toInt()
+            )
+            setBackgroundColor(Color.rgb(36, 39, 46))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (6 * density).toInt() }
+        }
+        row.addView(
+            TextView(this).apply {
+                text = description
+                setTextColor(Color.WHITE)
+                textSize = 15f
+            }
+        )
+        row.addView(
+            TextView(this).apply {
+                text = code
+                setTextColor(Color.rgb(191, 247, 54))
+                textSize = 12f
+                setPadding(0, (4 * density).toInt(), 0, 0)
+            }
+        )
+        row.setOnClickListener { onClick() }
+        return row
     }
 
     private fun saveSram() {
