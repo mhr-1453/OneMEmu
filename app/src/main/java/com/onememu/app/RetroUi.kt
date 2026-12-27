@@ -265,6 +265,10 @@ private fun RetroGameCard(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(
+                BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                RoundedCornerShape(12.dp)
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         RetroPoster(game, Modifier.matchParentSize())
@@ -324,6 +328,10 @@ private fun RetroSeeAllCard(count: Int, onClick: () -> Unit) {
             .height(176.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(
+                BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                RoundedCornerShape(12.dp)
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

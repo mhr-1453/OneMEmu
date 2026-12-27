@@ -61,7 +61,7 @@ object FetchartStore {
             }
         }
 
-        for (name in names.take(4)) {
+        for (name in names.take(2)) {
             val imageUrl = search(name, queryPlatform, aliases) ?: continue
             return imageUrl
         }
@@ -76,8 +76,8 @@ object FetchartStore {
             return null
         }
         try {
-            connection.connectTimeout = 8_000
-            connection.readTimeout = 10_000
+            connection.connectTimeout = 4_000
+            connection.readTimeout = 6_000
             connection.instanceFollowRedirects = true
             connection.setRequestProperty("User-Agent", "OneMEmu/1.0")
             connection.setRequestProperty("Accept", "application/json")

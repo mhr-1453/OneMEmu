@@ -3,11 +3,12 @@ package com.onememu.app.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import java.net.URLEncoder
 import android.util.LruCache
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -32,18 +33,21 @@ object ThumbnailStore {
 
     suspend fun load(context: Context, game: GameEntry): Bitmap? = withContext(Dispatchers.IO) {
         val key = "${game.platform.name}:${game.title}"
-        memoryCache.get(key)?.let { return@withContext it }
+        memoryGet(key)?.let { return@withContext it }
 
         val cacheFile = cacheFile(context, key)
+        val missingFile = missingFile(cacheFile)
         if (cacheFile.isFile) {
             val bitmap = BitmapFactory.decodeFile(cacheFile.absolutePath)
             if (bitmap != null) {
-                memoryCache.put(key, bitmap)
+                memoryPut(key, bitmap)
+                missing.remove(key)
+                missingFile.delete()
                 return@withContext bitmap
             }
         }
 
-        val missingAt = missing[key] ?: 0L
+        val missingAt = missing[key] ?: if (missingFile.isFile) missingFile.lastModified() else 0L
         if (missingAt > 0L && System.currentTimeMillis() - missingAt < MISSING_CACHE_MILLIS) {
             return@withContext null
         }
@@ -60,6 +64,7 @@ object ThumbnailStore {
 
     private suspend fun download(key: String, cacheFile: File, game: GameEntry): Bitmap? =
         downloadSemaphore.withPermit {
+            val missingFile = missingFile(cacheFile)
             var result: Bitmap? = null
             for (url in thumbnailUrls(game)) {
                 result = fetch(url, cacheFile)
@@ -72,9 +77,12 @@ object ThumbnailStore {
             val loaded = result
             if (loaded != null) {
                 missing.remove(key)
-                memoryCache.put(key, loaded)
+                missingFile.delete()
+                memoryPut(key, loaded)
             } else {
-                missing[key] = System.currentTimeMillis()
+                val now = System.currentTimeMillis()
+                missing[key] = now
+                runCatching { missingFile.writeText(now.toString()) }
                 cacheFile.delete()
             }
             loaded
@@ -87,8 +95,8 @@ object ThumbnailStore {
             return null
         }
         try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
+            connection.connectTimeout = 4_000
+            connection.readTimeout = 6_000
             connection.instanceFollowRedirects = true
             connection.setRequestProperty("User-Agent", "OneMEmu/1.0")
             if (connection.responseCode !in 200..299) return null
@@ -128,7 +136,7 @@ object ThumbnailStore {
             game.title.replace(" ", "_"),
             shortName.replace(" ", "_")
         ).distinct().filter { it.isNotBlank() }
-        return names.map { name ->
+        return names.take(3).map { name ->
             val fileName = sanitize(name) + ".png"
             "$BASE_URL${encode(system)}/Named_Boxarts/${encode(fileName)}"
         }
@@ -141,8 +149,36 @@ object ThumbnailStore {
         if (it in "&*/:<>?\\|") '_' else it
     }.joinToString("")
 
+    private fun memoryGet(key: String): Bitmap? = synchronized(memoryCache) {
+        memoryCache.get(key)
+    }
+
+    private fun memoryPut(key: String, bitmap: Bitmap) {
+        synchronized(memoryCache) {
+            memoryCache.put(key, bitmap)
+        }
+    }
+
     private fun cacheFile(context: Context, key: String): File {
-        val directory = File(context.cacheDir, "libretro-thumbnails").apply { mkdirs() }
-        return File(directory, Integer.toHexString(key.hashCode()) + ".img")
+        val directory = File(context.filesDir, "thumbnails").apply { mkdirs() }
+        val file = File(directory, cacheKey(key) + ".img")
+        if (!file.isFile) {
+            val legacy = File(
+                File(context.cacheDir, "libretro-thumbnails"),
+                Integer.toHexString(key.hashCode()) + ".img"
+            )
+            if (legacy.isFile) {
+                runCatching { legacy.copyTo(file, overwrite = true) }
+            }
+        }
+        return file
+    }
+
+    private fun missingFile(cacheFile: File): File =
+        File(cacheFile.parentFile, cacheFile.name + ".missing")
+
+    private fun cacheKey(key: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 }
