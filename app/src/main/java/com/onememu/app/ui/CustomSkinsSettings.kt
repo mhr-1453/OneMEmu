@@ -120,7 +120,7 @@ fun CustomSkinsSection(
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            "Şeffaf PNG/WebP ve isteğe bağlı dikey/yatay varyantlarla kendi skinini yap, paylaş veya kullan. Dokunma bölgeleri base skin'den alınır.",
+            "Kolay yol: gallery’den PNG, WebP veya JPEG seç; paketi biz oluşturalım. Şeffaf overlay için PNG/WebP önerilir. Dokunma bölgeleri base skin'den alınır.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )

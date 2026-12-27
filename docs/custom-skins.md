@@ -2,6 +2,10 @@
 
 OneMEmu'da özel skinler, mevcut OneMEmu konsol skinlerinin üzerine bindirilen şeffaf overlay paketleridir. Base skin'in ekran, D-pad ve düğme geometrisi kullanılır; özel skin tam bir kontrol layout'u değiştirmez.
 
+## Kolay oluşturma
+
+**Ayarlar → Kontroller → Özel kaplama skinleri → Görselden skin oluştur** seçeneğiyle gallery’den PNG, WebP veya JPEG seçebilirsin. Uygulama görseli otomatik olarak PNG’ye çevirir, paketi oluşturur ve skin’i seçili hale getirir; ZIP veya JSON oluşturman gerekmez. Şeffaf overlay için PNG veya WebP kullanmanı öneririz.
+
 ## Paket biçimi
 
 Paket tek bir `.onememu-skin` (ZIP) dosyasıdır:
