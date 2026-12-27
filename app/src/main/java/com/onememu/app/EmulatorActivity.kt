@@ -23,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.Button
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -116,6 +117,7 @@ class EmulatorActivity : AppCompatActivity() {
     private var romPath = ""
     private var menuPanel: LinearLayout? = null
     private val cheatCodes = mutableListOf<String>()
+    private val cheatEnabled = mutableMapOf<String, Boolean>()
 
     @Volatile
     private var running = false
@@ -356,6 +358,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         cheatCodes.clear()
+        cheatEnabled.clear()
         OnememuNative.nativeCheatReset()
 
         val restart = intent.getBooleanExtra(EXTRA_RESTART, false)
@@ -756,7 +759,7 @@ class EmulatorActivity : AppCompatActivity() {
                 val decoded = if (thumbnail.exists()) {
                     BitmapFactory.decodeFile(thumbnail.absolutePath)
                 } else {
-                    null
+                    currentThumbnail()
                 }
                 if (decoded != null) {
                     setImageBitmap(decoded)
@@ -808,6 +811,20 @@ class EmulatorActivity : AppCompatActivity() {
     private fun thumbnailFile(slot: Int): File {
         val dir = File(getExternalFilesDir(null), "states").apply { mkdirs() }
         return File(dir, File(romPath).nameWithoutExtension + ".state$slot.jpg")
+    }
+
+    private fun currentThumbnail(): Bitmap? {
+        val source = synchronized(bitmapLock) {
+            bitmap?.let { Bitmap.createBitmap(it) }
+        } ?: return null
+        return try {
+            Bitmap.createScaledBitmap(source, 96, 72, true).also { thumbnail ->
+                if (thumbnail !== source) source.recycle()
+            }
+        } catch (_: Exception) {
+            source.recycle()
+            null
+        }
     }
 
     private fun saveStateThumbnail(slot: Int) {
@@ -878,7 +895,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         container.addView(
             TextView(this).apply {
-                text = "Hileler"
+                text = "Hileler • ${File(romPath).nameWithoutExtension}"
                 setTextColor(Color.WHITE)
                 textSize = 20f
             }
@@ -930,7 +947,9 @@ class EmulatorActivity : AppCompatActivity() {
             setOnClickListener {
                 if (OnememuNative.nativeCheatReset()) {
                     cheatCodes.clear()
+                    cheatEnabled.clear()
                     status.text = "Hileler sıfırlandı"
+                    loadReadyCheats(status, list, density)
                 } else {
                     status.text = "Cheat desteklenmiyor"
                 }
@@ -944,8 +963,7 @@ class EmulatorActivity : AppCompatActivity() {
                 val code = input.text.toString().trim()
                 if (code.isEmpty()) {
                     status.text = "Cheat kodu gir"
-                } else if (OnememuNative.nativeCheatSet(cheatCodes.size, true, code)) {
-                    cheatCodes.add(code)
+                } else if (setCheatEnabled(code, true)) {
                     input.text.clear()
                     status.text = "Hile eklendi"
                 } else {
@@ -982,13 +1000,13 @@ class EmulatorActivity : AppCompatActivity() {
                         status.text = "${cheats.size} hazır cheat bulundu. Uygulamak için dokun."
                         cheats.forEach { item ->
                             list.addView(
-                                createCheatRow(item.description, item.code, density) {
-                                    if (OnememuNative.nativeCheatSet(cheatCodes.size, true, item.code)) {
-                                        cheatCodes.add(item.code)
-                                        toast("Hile eklendi: ${item.description}")
-                                    } else {
-                                        toast("Cheat eklenemedi")
-                                    }
+                                createCheatRow(
+                                    item.description,
+                                    item.code,
+                                    cheatEnabled[item.code] ?: false,
+                                    density
+                                ) { enabled ->
+                                    setCheatEnabled(item.code, enabled)
                                 }
                             )
                         }
@@ -1029,11 +1047,23 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
+    private fun setCheatEnabled(code: String, enabled: Boolean): Boolean {
+        val existing = cheatCodes.indexOf(code)
+        val isNew = existing < 0
+        val index = if (isNew) cheatCodes.size else existing
+        if (!OnememuNative.nativeCheatSet(index, enabled, code)) return false
+        if (isNew) cheatCodes.add(code)
+        cheatEnabled[code] = enabled
+        toast(if (enabled) "Hile açıldı" else "Hile kapatıldı")
+        return true
+    }
+
     private fun createCheatRow(
         description: String,
         code: String,
+        enabled: Boolean,
         density: Float,
-        onClick: () -> Unit
+        onToggle: (Boolean) -> Boolean
     ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1049,22 +1079,60 @@ class EmulatorActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = (6 * density).toInt() }
         }
-        row.addView(
+        var currentEnabled = enabled
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(
             TextView(this).apply {
                 text = description
                 setTextColor(Color.WHITE)
                 textSize = 15f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
-        row.addView(
+        val stateText = TextView(this).apply {
+            setPadding((8 * density).toInt(), 0, (8 * density).toInt(), 0)
+            textSize = 12f
+        }
+        fun updateState() {
+            stateText.text = if (currentEnabled) "AÇIK" else "KAPALI"
+            stateText.setTextColor(
+                if (currentEnabled) Color.rgb(191, 247, 54) else Color.LTGRAY
+            )
+        }
+        updateState()
+        val toggle = Switch(this).apply { isChecked = currentEnabled }
+        lateinit var listener: CompoundButton.OnCheckedChangeListener
+        listener = CompoundButton.OnCheckedChangeListener { _, isChecked ->
+            if (onToggle(isChecked)) {
+                currentEnabled = isChecked
+                updateState()
+            } else {
+                toggle.setOnCheckedChangeListener(null)
+                toggle.isChecked = currentEnabled
+                toggle.setOnCheckedChangeListener(listener)
+            }
+        }
+        toggle.setOnCheckedChangeListener(listener)
+        header.addView(toggle)
+        row.addView(header)
+        val codeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        codeRow.addView(
             TextView(this).apply {
                 text = code
                 setTextColor(Color.rgb(191, 247, 54))
                 textSize = 12f
-                setPadding(0, (4 * density).toInt(), 0, 0)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
-        row.setOnClickListener { onClick() }
+        codeRow.addView(stateText)
+        row.addView(codeRow)
+        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
         return row
     }
 
