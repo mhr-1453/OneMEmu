@@ -997,7 +997,7 @@ class EmulatorActivity : AppCompatActivity() {
             }
         )
         val status = TextView(this).apply {
-            text = "Hazır hileler yükleniyor…"
+            text = "Hileler yükleniyor…"
             setTextColor(Color.LTGRAY)
             textSize = 14f
             setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
@@ -1005,7 +1005,7 @@ class EmulatorActivity : AppCompatActivity() {
         container.addView(status)
         container.addView(
             TextView(this).apply {
-                text = "Tüm oyunları tara"
+                text = "Oyun kütüphanesini tara"
                 setTextColor(Color.rgb(191, 247, 54))
                 textSize = 15f
                 setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
@@ -1025,7 +1025,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         container.addView(cheatScroll)
         val input = EditText(this).apply {
-            hint = "Özel cheat kodu"
+            hint = "Özel hile kodu"
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT
             setTextColor(Color.WHITE)
@@ -1039,7 +1039,7 @@ class EmulatorActivity : AppCompatActivity() {
             gravity = Gravity.END
         }
         val reset = Button(this).apply {
-            text = "Tümünü sıfırla"
+            text = "Sıfırla"
             setTextColor(Color.WHITE)
             setTextSize(14f)
             setOnClickListener {
@@ -1050,10 +1050,10 @@ class EmulatorActivity : AppCompatActivity() {
                     list.removeAllViews()
                     rowUpdaters.clear()
                     updateCheatScroll(cheatScroll, 0, density)
-                    status.text = "Hileler sıfırlandı. Hazır hileler yükleniyor…"
+                    status.text = "Hileler sıfırlandı. Hileler yükleniyor…"
                     loadReadyCheats(status, list, cheatScroll, density, rowUpdaters, manualCheatCodes)
                 } else {
-                    status.text = "Cheat desteklenmiyor"
+                    status.text = "Bu çekirdek hile desteklemiyor"
                 }
             }
         }
@@ -1065,13 +1065,13 @@ class EmulatorActivity : AppCompatActivity() {
             setOnClickListener {
                 val code = input.text.toString().trim()
                 if (code.isEmpty()) {
-                    status.text = "Cheat kodu gir"
+                    status.text = "Hile kodu gir"
                 } else if (setCheatEnabled(code, true, rowUpdaters)) {
                     if (code !in manualCheatCodes) manualCheatCodes.add(code)
                     if (rowUpdaters[code].isNullOrEmpty()) {
                         list.addView(
                             createCheatRow(
-                                "Özel hile",
+                                "Özel hile ${manualCheatCodes.indexOf(code) + 1}",
                                 code,
                                 true,
                                 density,
@@ -1085,7 +1085,7 @@ class EmulatorActivity : AppCompatActivity() {
                     input.text.clear()
                     status.text = "Hile eklendi"
                 } else {
-                    status.text = "Cheat eklenemedi; çekirdek desteklemiyor olabilir"
+                    status.text = "Hile eklenemedi; çekirdek desteklemiyor olabilir"
                 }
             }
         }
@@ -1109,7 +1109,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         val maxHeight = (resources.displayMetrics.heightPixels * 0.35f).toInt()
             .coerceAtLeast((120 * density).toInt())
-        val desiredHeight = (rowCount * (104 * density).toInt()).coerceAtMost(maxHeight)
+        val desiredHeight = (rowCount * (88 * density).toInt()).coerceAtMost(maxHeight)
         scroll.layoutParams.height = desiredHeight
         scroll.visibility = View.VISIBLE
         scroll.requestLayout()
@@ -1126,7 +1126,7 @@ class EmulatorActivity : AppCompatActivity() {
         val platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
         if (platform == null) {
             updateCheatScroll(scroll, 0, density)
-            status.text = "Bu platform için cheat veritabanı yok"
+            status.text = "Bu platform için hile veritabanı yok"
             return
         }
         loadExecutor.execute {
@@ -1140,12 +1140,12 @@ class EmulatorActivity : AppCompatActivity() {
                     val readyCodes = cheats.map { it.code }.toSet()
                     val manualOnly = manualCheatCodes.filter { it !in readyCodes }
                     if (cheats.isEmpty() && manualOnly.isEmpty()) {
-                        status.text = "Hazır cheat bulunamadı"
+                        status.text = "Bu oyun için hazır hile bulunamadı. Özel kod ekleyebilirsin."
                     } else {
                         val summary = mutableListOf<String>()
-                        if (cheats.isNotEmpty()) summary += "${cheats.size} hazır cheat"
+                        if (cheats.isNotEmpty()) summary += "${cheats.size} hazır hile"
                         if (manualOnly.isNotEmpty()) summary += "${manualOnly.size} özel hile"
-                        status.text = "${summary.joinToString(" • ")}. Aç/kapat için dokun."
+                        status.text = "${summary.joinToString(" • ")}. Anahtarı kaydırarak aç/kapa yapabilirsin."
                         cheats.forEach { item ->
                             list.addView(
                                 createCheatRow(
@@ -1162,7 +1162,7 @@ class EmulatorActivity : AppCompatActivity() {
                         manualOnly.forEach { code ->
                             list.addView(
                                 createCheatRow(
-                                    "Özel hile",
+                                    "Özel hile ${manualCheatCodes.indexOf(code) + 1}",
                                     code,
                                     cheatEnabled[code] ?: false,
                                     density,
@@ -1178,7 +1178,7 @@ class EmulatorActivity : AppCompatActivity() {
             } catch (error: Exception) {
                 mainHandler.post {
                     updateCheatScroll(scroll, 0, density)
-                    status.text = "Veritabanına ulaşılamadı: ${error.message ?: "bilinmeyen hata"}"
+                    status.text = "Hile veritabanına bağlanılamadı: ${error.message ?: "bilinmeyen hata"}"
                 }
             }
         }
@@ -1205,7 +1205,7 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                 }
                 mainHandler.post {
-                    status.text = "$matches/${games.size} oyunda hazır cheat bulundu"
+                    status.text = "$matches/${games.size} oyunda hile bulundu"
                 }
             }
         }
@@ -1261,13 +1261,13 @@ class EmulatorActivity : AppCompatActivity() {
             TextView(this).apply {
                 text = description
                 setTextColor(Color.WHITE)
-                textSize = 17f
+                textSize = 18f
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
         val stateText = TextView(this).apply {
             setPadding((8 * density).toInt(), 0, (8 * density).toInt(), 0)
-            textSize = 13f
+            textSize = 14f
         }
         fun updateState() {
             stateText.text = if (currentEnabled) "AÇIK" else "KAPALI"
@@ -1299,22 +1299,9 @@ class EmulatorActivity : AppCompatActivity() {
                 updateState()
             }
         }
+        header.addView(stateText)
         header.addView(toggle)
         row.addView(header)
-        val codeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        codeRow.addView(
-            TextView(this).apply {
-                text = code
-                setTextColor(Color.rgb(191, 247, 54))
-                textSize = 13f
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-        )
-        codeRow.addView(stateText)
-        row.addView(codeRow)
         row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
         return row
     }

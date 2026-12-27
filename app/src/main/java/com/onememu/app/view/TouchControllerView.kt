@@ -195,7 +195,8 @@ class TouchControllerView @JvmOverloads constructor(
         val u = minOf(fw, fh) / 360f
 
         val portrait = fh > fw
-        val bottomOffset = if (portrait) 70f * u else 30f * u
+        val classicPortraitShift = if (portrait && skin == GamepadSkin.CLASSIC) 40f * u else 0f
+        val bottomOffset = (if (portrait) 70f * u else 30f * u) + classicPortraitShift
         val sideOffset = if (portrait) 20f * u else 42f * u
         val dpadMargin = if (portrait) 30f * u else 42f * u
 
@@ -218,7 +219,7 @@ class TouchControllerView @JvmOverloads constructor(
 
         val pillW = 76f * u
         val pillH = 26f * u
-        val pillY = fh - pillH - 14f * u
+        val pillY = fh - pillH - 14f * u - classicPortraitShift
         val gap = 22f * u
         pillSelect.set(fw / 2f - gap - pillW, pillY, fw / 2f - gap, pillY + pillH)
         pillStart.set(fw / 2f + gap, pillY, fw / 2f + gap + pillW, pillY + pillH)
