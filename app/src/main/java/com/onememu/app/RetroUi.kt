@@ -71,7 +71,7 @@ import com.onememu.app.data.Platform
 import com.onememu.app.data.ThumbnailStore
 
 @Composable
-internal fun RetroHeader() {
+internal fun RetroHeader(title: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -79,7 +79,7 @@ internal fun RetroHeader() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "OneMEmu",
+            title,
             color = MaterialTheme.colorScheme.onBackground,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold

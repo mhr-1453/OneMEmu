@@ -397,7 +397,11 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                 if (switchMode) {
                     SwitchHeader()
                 } else {
-                    RetroHeader()
+                    val headerTitle = when (tab) {
+                        Tab.Favorites, Tab.Systems -> tab.label
+                        else -> null
+                    }
+                    if (headerTitle != null) RetroHeader(headerTitle)
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     tabContent()
