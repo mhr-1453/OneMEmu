@@ -7,6 +7,7 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -104,6 +105,7 @@ class MainActivity : ComponentActivity() {
 
     private var appTheme = AppTheme.ONEMEMU
     private var openingSwitch = false
+    private var currentTab by mutableStateOf(Tab.Home)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,7 +116,11 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             OneMEmuTheme(appTheme) {
-                MainTabsScreen(switchMode = appTheme == AppTheme.SWITCH)
+                MainTabsScreen(
+                    switchMode = appTheme == AppTheme.SWITCH,
+                    tab = currentTab,
+                    onTabChange = { currentTab = it }
+                )
             }
         }
         CrashReportDialog.showStored(this)
@@ -131,7 +137,11 @@ class MainActivity : ComponentActivity() {
             appTheme = newTheme
             setContent {
                 OneMEmuTheme(appTheme) {
-                    MainTabsScreen(switchMode = appTheme == AppTheme.SWITCH)
+                    MainTabsScreen(
+                        switchMode = appTheme == AppTheme.SWITCH,
+                        tab = currentTab,
+                        onTabChange = { currentTab = it }
+                    )
                 }
             }
         }
@@ -142,6 +152,31 @@ class MainActivity : ComponentActivity() {
         openingSwitch = true
         startActivity(Intent(this, SwitchHomeActivity::class.java))
         finish()
+    }
+
+    private fun moveTab(direction: Int) {
+        val tabs = listOf(Tab.Home, Tab.Favorites, Tab.Systems)
+        val index = tabs.indexOf(currentTab)
+        currentTab = if (index < 0) {
+            tabs[0]
+        } else {
+            tabs[(index + direction + tabs.size) % tabs.size]
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
+        if (event != null && event.action == KeyEvent.ACTION_DOWN) {
+            val direction = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> -1
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> 1
+                else -> 0
+            }
+            if (direction != 0) {
+                if (event.repeatCount == 0) moveTab(direction)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 }
 
@@ -187,11 +222,14 @@ internal enum class Tab(val label: String, val icon: ImageVector) {
 private const val GAME_PAGE_SIZE = 20
 
 @Composable
-private fun MainTabsScreen(switchMode: Boolean = false) {
+private fun MainTabsScreen(
+    switchMode: Boolean = false,
+    tab: Tab = Tab.Home,
+    onTabChange: (Tab) -> Unit = {}
+) {
     val context = LocalContext.current
     var games by remember { mutableStateOf<List<GameEntry>>(emptyList()) }
     var libraryLoaded by remember { mutableStateOf(false) }
-    var tab by remember { mutableStateOf(Tab.Home) }
     var query by remember { mutableStateOf("") }
     var selectedSystem by remember { mutableStateOf<Platform?>(null) }
     var pendingRemove by remember { mutableStateOf<GameEntry?>(null) }
@@ -251,7 +289,7 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
     }
 
     val selectTab: (Tab) -> Unit = { entry ->
-        tab = entry
+        onTabChange(entry)
         if (entry != Tab.Systems) selectedSystem = null
     }
 
@@ -284,9 +322,9 @@ private fun MainTabsScreen(switchMode: Boolean = false) {
                                 selectedSystem = platform
                                 if (platform == null) {
                                     query = ""
-                                    tab = Tab.Recents
+                                    onTabChange(Tab.Recents)
                                 } else {
-                                    tab = Tab.Systems
+                                    onTabChange(Tab.Systems)
                                 }
                             },
                             showSearch = true,

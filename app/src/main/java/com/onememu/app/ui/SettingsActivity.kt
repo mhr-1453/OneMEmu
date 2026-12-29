@@ -9,6 +9,7 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
+import android.view.KeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
@@ -72,6 +73,7 @@ import com.onememu.app.data.Settings
 
 class SettingsActivity : ComponentActivity() {
     private val themeState = mutableStateOf(AppTheme.ONEMEMU)
+    private var currentSection by mutableStateOf(SettingsSection.DISPLAY)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,11 +86,34 @@ class SettingsActivity : ComponentActivity() {
                         themeState.value = newTheme
                         Settings.setAppTheme(this@SettingsActivity, newTheme)
                     },
+                    selectedSection = currentSection,
+                    onSectionChange = { currentSection = it },
                     onBack = { finish() }
                 )
             }
         }
         CrashReportDialog.showStored(this)
+    }
+
+    private fun moveSection(direction: Int) {
+        val sections = SettingsSection.entries
+        val index = sections.indexOf(currentSection).coerceAtLeast(0)
+        currentSection = sections[(index + direction + sections.size) % sections.size]
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
+        if (event != null && event.action == KeyEvent.ACTION_DOWN) {
+            val direction = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                else -> 0
+            }
+            if (direction != 0) {
+                if (event.repeatCount == 0) moveSection(direction)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 }
 
@@ -104,9 +129,10 @@ private enum class SettingsSection(val label: String, val icon: ImageVector) {
 private fun SettingsScreen(
     theme: AppTheme,
     onThemeChange: (AppTheme) -> Unit,
+    selectedSection: SettingsSection,
+    onSectionChange: (SettingsSection) -> Unit,
     onBack: () -> Unit
 ) {
-    var selectedSection by remember { mutableStateOf(SettingsSection.DISPLAY) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -136,7 +162,7 @@ private fun SettingsScreen(
                 ) {
                     SettingsNavigation(
                         selected = selectedSection,
-                        onSelect = { selectedSection = it },
+                        onSelect = onSectionChange,
                         vertical = true,
                         modifier = Modifier.width(220.dp)
                     )
@@ -151,7 +177,7 @@ private fun SettingsScreen(
                 Column(Modifier.fillMaxSize()) {
                     SettingsNavigation(
                         selected = selectedSection,
-                        onSelect = { selectedSection = it },
+                        onSelect = onSectionChange,
                         vertical = false,
                         modifier = Modifier
                             .fillMaxWidth()
