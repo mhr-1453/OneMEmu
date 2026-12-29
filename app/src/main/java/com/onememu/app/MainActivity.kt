@@ -294,6 +294,10 @@ private fun MainTabsScreen(
     }
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val headerTitle = when (tab) {
+        Tab.Favorites, Tab.Systems -> tab.label
+        else -> null
+    }
     val openSettings = {
         context.startActivity(Intent(context, SettingsActivity::class.java))
     }
@@ -427,27 +431,13 @@ private fun MainTabsScreen(
                     onSettings = openSettings
                 )
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (tab == Tab.Home) {
-                        Column(Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                TextButton(onClick = { selectTab(Tab.Favorites) }) {
-                                    Text("Favoriler")
-                                }
-                                TextButton(onClick = { selectTab(Tab.Systems) }) {
-                                    Text("Sistemler")
-                                }
-                            }
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                tabContent()
-                            }
+                    Column(Modifier.fillMaxSize()) {
+                        if (!switchMode && headerTitle != null) {
+                            RetroHeader(headerTitle)
                         }
-                    } else {
-                        tabContent()
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            tabContent()
+                        }
                     }
                 }
             }
@@ -456,10 +446,6 @@ private fun MainTabsScreen(
                 if (switchMode) {
                     SwitchHeader()
                 } else {
-                    val headerTitle = when (tab) {
-                        Tab.Favorites, Tab.Systems -> tab.label
-                        else -> null
-                    }
                     if (headerTitle != null) RetroHeader(headerTitle)
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
