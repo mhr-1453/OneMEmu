@@ -404,7 +404,7 @@ private fun MainTabsScreen(
             }
         },
         floatingActionButton = {
-            if (!switchMode && !landscape) {
+            if (!switchMode) {
                 ExtendedFloatingActionButton(
                     onClick = requestAddGame,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -427,7 +427,28 @@ private fun MainTabsScreen(
                     onSettings = openSettings
                 )
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    tabContent()
+                    if (tab == Tab.Home) {
+                        Column(Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TextButton(onClick = { selectTab(Tab.Favorites) }) {
+                                    Text("Favoriler")
+                                }
+                                TextButton(onClick = { selectTab(Tab.Systems) }) {
+                                    Text("Sistemler")
+                                }
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                tabContent()
+                            }
+                        }
+                    } else {
+                        tabContent()
+                    }
                 }
             }
         } else {
