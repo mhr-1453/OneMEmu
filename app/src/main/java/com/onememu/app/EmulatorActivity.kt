@@ -19,6 +19,7 @@ import android.os.Looper
 import android.opengl.GLSurfaceView
 import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
@@ -41,6 +42,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.onememu.app.core.OnememuNative
 import com.onememu.app.data.CheatDatabase
 import com.onememu.app.data.GameLibrary
+import com.onememu.app.data.GamepadSkin
 import com.onememu.app.data.Platform
 import com.onememu.app.data.RetroArchShader
 import com.onememu.app.data.Settings
@@ -65,6 +67,26 @@ class EmulatorActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_ROM_PATH = "rom_path"
         const val EXTRA_RESTART = "restart_game"
+
+        private val gamepadKeys = mapOf(
+            KeyEvent.KEYCODE_DPAD_UP to (1 shl 4),
+            KeyEvent.KEYCODE_DPAD_DOWN to (1 shl 5),
+            KeyEvent.KEYCODE_DPAD_LEFT to (1 shl 6),
+            KeyEvent.KEYCODE_DPAD_RIGHT to (1 shl 7),
+            KeyEvent.KEYCODE_BUTTON_B to (1 shl 0),
+            KeyEvent.KEYCODE_BUTTON_Y to (1 shl 1),
+            KeyEvent.KEYCODE_BUTTON_SELECT to (1 shl 2),
+            KeyEvent.KEYCODE_BUTTON_START to (1 shl 3),
+            KeyEvent.KEYCODE_BUTTON_A to (1 shl 8),
+            KeyEvent.KEYCODE_BUTTON_X to (1 shl 9),
+            KeyEvent.KEYCODE_BUTTON_L1 to (1 shl 10),
+            KeyEvent.KEYCODE_BUTTON_R1 to (1 shl 11),
+            KeyEvent.KEYCODE_BUTTON_L2 to (1 shl 10),
+            KeyEvent.KEYCODE_BUTTON_R2 to (1 shl 11),
+            KeyEvent.KEYCODE_DPAD_CENTER to (1 shl 8),
+            KeyEvent.KEYCODE_ENTER to (1 shl 3),
+            KeyEvent.KEYCODE_ESCAPE to (1 shl 0)
+        )
     }
 
     private lateinit var rootView: FrameLayout
@@ -122,6 +144,10 @@ class EmulatorActivity : AppCompatActivity() {
 
     @Volatile
     private var running = false
+
+    private var touchMask = 0
+    private var physicalMask = 0
+    private val pressedGamepadKeys = mutableSetOf<Int>()
 
     @Volatile
     private var destroyed = false
@@ -217,7 +243,41 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun applyControllerSkin() {
-        controller.skin = Settings.gamepadSkin(this)
+        val skin = Settings.gamepadSkin(this)
+        controller.skin = skin
+        controller.visibility = if (skin == GamepadSkin.NONE) View.GONE else View.VISIBLE
+        if (::glRenderer.isInitialized) {
+            glRenderer.screenRect = controller.currentScreenRect()
+        }
+    }
+
+    private fun updateJoypad() {
+        if (running) OnememuNative.nativeSetJoypad(0, touchMask or physicalMask)
+    }
+
+    private fun updatePhysicalMask() {
+        physicalMask = pressedGamepadKeys.fold(0) { mask, key ->
+            mask or (gamepadKeys[key] ?: 0)
+        }
+        updateJoypad()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (gamepadKeys.containsKey(keyCode)) {
+            pressedGamepadKeys.add(keyCode)
+            updatePhysicalMask()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (gamepadKeys.containsKey(keyCode)) {
+            pressedGamepadKeys.remove(keyCode)
+            updatePhysicalMask()
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -272,7 +332,8 @@ class EmulatorActivity : AppCompatActivity() {
         controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
         applyControllerSkin()
         controller.onMaskChange = { mask ->
-            if (running) OnememuNative.nativeSetJoypad(0, mask)
+            touchMask = mask
+            updateJoypad()
         }
 
         val menuButton = ImageButton(this).apply {

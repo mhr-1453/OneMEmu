@@ -1,6 +1,16 @@
 package com.onememu.app.ui
 
+import android.Manifest
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.usb.UsbManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -23,11 +33,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -83,6 +95,7 @@ class SettingsActivity : ComponentActivity() {
 private enum class SettingsSection(val label: String, val icon: ImageVector) {
     DISPLAY("Görüntü", Icons.Filled.Tv),
     CONTROLS("Kontroller", Icons.Filled.Gamepad),
+    DEVICES("Harici cihazlar", Icons.Filled.Bluetooth),
     THEME("Tema", Icons.Filled.Settings)
 }
 
@@ -250,6 +263,7 @@ private fun SettingsSectionBody(
         when (section) {
             SettingsSection.DISPLAY -> DisplaySettings()
             SettingsSection.CONTROLS -> ControlsSettings()
+            SettingsSection.DEVICES -> ExternalDevicesSettings()
             SettingsSection.THEME -> ThemeSettings(theme, onThemeChange)
         }
     }
@@ -349,7 +363,7 @@ private fun ControlsSettings() {
         }
         SettingsCard("Kontrol skini") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GamepadSkin.entries.chunked(2).forEach { skins ->
+                GamepadSkin.entries.filterNot { it == GamepadSkin.NEON }.chunked(2).forEach { skins ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         skins.forEach { skin ->
                             SettingsChip(
@@ -365,11 +379,102 @@ private fun ControlsSettings() {
                 }
             }
             Text(
-                "OneMEmu skinini seç; NES, SNES, GB, GBC ve GBA için konsol tasarımları kullanılır.",
+                "Konsol tasarımlı, klasik veya skin olmadan oynayabilirsin.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
         }
+    }
+}
+
+@Composable
+private fun ExternalDevicesSettings() {
+    val context = LocalContext.current
+    var bluetoothDevices by remember { mutableStateOf(bondedBluetoothDevices(context)) }
+    var usbDevices by remember { mutableStateOf(usbDeviceNames(context)) }
+    val bluetoothPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) bluetoothDevices = bondedBluetoothDevices(context)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsCard("Bluetooth gamepad") {
+            Text(
+                "Bluetooth gamepad'i eşleştirmek için sistemin Bluetooth ayarlarını açabilirsin.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                    }
+                ) {
+                    Text("Bluetooth ayarları")
+                }
+                Button(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                        } else {
+                            bluetoothDevices = bondedBluetoothDevices(context)
+                        }
+                    }
+                ) {
+                    Text("Cihazları listele")
+                }
+            }
+            if (bluetoothDevices.isNotEmpty()) {
+                Text(
+                    "Eşleştirilmiş: ${bluetoothDevices.joinToString(", ")}",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp
+                )
+            }
+        }
+        SettingsCard("Kablolu gamepad") {
+            Text(
+                "USB gamepad'i tak; algılanan cihazlar aşağıda listelenir.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            Button(onClick = { usbDevices = usbDeviceNames(context) }) {
+                Text("Yenile")
+            }
+            Text(
+                if (usbDevices.isEmpty()) "Bağlı USB cihazı bulunamadı."
+                else usbDevices.joinToString("\n"),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
+private fun bondedBluetoothDevices(context: Context): List<String> {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+    ) return emptyList()
+    val manager = context.getSystemService(BluetoothManager::class.java) ?: return emptyList()
+    val adapter = manager.adapter ?: return emptyList()
+    return try {
+        adapter.bondedDevices.mapNotNull { it.name ?: it.address }
+    } catch (_: SecurityException) {
+        emptyList()
+    }
+}
+
+private fun usbDeviceNames(context: Context): List<String> {
+    val manager = context.getSystemService(UsbManager::class.java) ?: return emptyList()
+    return try {
+        manager.deviceList.values.map { device ->
+            val name = device.productName ?: "USB gamepad"
+            "$name (${device.deviceName})"
+        }
+    } catch (_: Exception) {
+        emptyList()
     }
 }
 

@@ -34,9 +34,7 @@ object Settings {
         prefs(context).edit().putInt("frame_skip", value).apply()
 
     fun gamepadSkinId(context: Context): String =
-        prefs(context).getString("gamepad_skin", GamepadSkin.ONEMEMU.id)
-            ?.takeIf { id -> GamepadSkin.entries.any { it.id == id } }
-            ?: GamepadSkin.ONEMEMU.id
+        GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.ONEMEMU.id)).id
 
     fun setGamepadSkinId(context: Context, value: String) =
         prefs(context).edit().putString("gamepad_skin", value).apply()
