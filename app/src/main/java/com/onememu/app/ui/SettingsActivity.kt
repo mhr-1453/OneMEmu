@@ -36,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -120,8 +119,7 @@ class SettingsActivity : ComponentActivity() {
 private enum class SettingsSection(val label: String, val icon: ImageVector) {
     DISPLAY("Görüntü", Icons.Filled.Tv),
     CONTROLS("Kontroller", Icons.Filled.Gamepad),
-    DEVICES("Harici cihazlar", Icons.Filled.Bluetooth),
-    THEME("Tema", Icons.Filled.Settings)
+    DEVICES("Harici cihazlar", Icons.Filled.Bluetooth);
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -290,7 +288,6 @@ private fun SettingsSectionBody(
             SettingsSection.DISPLAY -> DisplaySettings()
             SettingsSection.CONTROLS -> ControlsSettings()
             SettingsSection.DEVICES -> ExternalDevicesSettings()
-            SettingsSection.THEME -> ThemeSettings(theme, onThemeChange)
         }
     }
 }
