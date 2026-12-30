@@ -1,5 +1,6 @@
 package com.onememu.app.view
 
+import com.onememu.app.ui.text
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.opengl.GLES20
@@ -108,7 +109,7 @@ class EmulatorGLRenderer(
             createProgram(requested)
         } catch (t: Throwable) {
             val message = t.message ?: t.javaClass.simpleName
-            onError("Shader yüklenemedi (${requested.label}): $message")
+            onError(text("Shader yüklenemedi (${requested.trLabel}): $message", "Shader failed to load (${requested.enLabel}): $message"))
             if (requested == RetroArchShader.NONE) throw t
             createProgram(RetroArchShader.NONE)
         }
