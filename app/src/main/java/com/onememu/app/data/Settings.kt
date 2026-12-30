@@ -49,6 +49,12 @@ object Settings {
     fun setAppTheme(context: Context, value: AppTheme) =
         prefs(context).edit().putString("app_theme", value.id).apply()
 
+    fun language(context: Context): AppLanguage =
+        AppLanguage.fromId(prefs(context).getString("app_language", AppLanguage.EN.id))
+
+    fun setLanguage(context: Context, value: AppLanguage) =
+        prefs(context).edit().putString("app_language", value.id).apply()
+
     fun retroShader(context: Context): RetroArchShader =
         RetroArchShader.fromId(prefs(context).getString("retro_shader", RetroArchShader.NONE.id))
 

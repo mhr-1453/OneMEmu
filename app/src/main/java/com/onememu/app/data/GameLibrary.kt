@@ -85,29 +85,57 @@ object GameLibrary {
             .edit().putString(KEY, arr.toString()).apply()
     }
 
-    /** Copies every supported ROM found in the picked folder into the library. */
+    /** Copies every supported ROM found in the picked folder and its subfolders. */
     fun importFrom(context: Context, treeUri: Uri): Int {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return 0
         val romsDir = File(context.filesDir, "roms").apply { mkdirs() }
         val games = load(context)
         var added = 0
+        val pending = ArrayDeque<Pair<DocumentFile, String>>()
+        pending.addLast(root to "")
 
-        for (doc in root.listFiles()) {
-            val name = doc.name ?: continue
-            val ext = name.substringAfterLast('.', "").lowercase()
-            when (ext) {
-                in romExtensions -> {
-                    val dest = File(romsDir, sanitize(name))
-                    val input = context.contentResolver.openInputStream(doc.uri)
-                    if (input == null) continue
-                    input.use { source ->
-                        dest.outputStream().use { source.copyTo(it) }
-                    }
-                    if (addEntry(games, dest)) added++
+        while (pending.isNotEmpty()) {
+            val (folder, folderPath) = pending.removeFirst()
+            val children = try {
+                folder.listFiles()
+            } catch (_: Exception) {
+                emptyArray<DocumentFile>()
+            }
+            for (doc in children) {
+                val name = doc.name ?: continue
+                val relativeName = if (folderPath.isEmpty()) name else "$folderPath/$name"
+                if (doc.isDirectory) {
+                    pending.addLast(doc to relativeName)
+                    continue
                 }
-                "zip" -> {
-                    val extracted = unzipFirstRom(context, doc.uri, romsDir)
-                    if (extracted != null && addEntry(games, extracted)) added++
+                val ext = name.substringAfterLast('.', "").lowercase()
+                when (ext) {
+                    in romExtensions -> {
+                        val relativeFile = relativeName.split('/')
+                            .joinToString(File.separator) { sanitize(it) }
+                        val dest = File(romsDir, relativeFile)
+                        dest.parentFile?.mkdirs()
+                        val input = context.contentResolver.openInputStream(doc.uri)
+                        if (input == null) continue
+                        input.use { source ->
+                            dest.outputStream().use { source.copyTo(it) }
+                        }
+                        if (addEntry(games, dest)) added++
+                    }
+                    "zip" -> {
+                        val parentPath = relativeName.substringBeforeLast('/', "")
+                        val destDir = if (parentPath.isEmpty()) {
+                            romsDir
+                        } else {
+                            File(
+                                romsDir,
+                                parentPath.split('/').joinToString(File.separator) { sanitize(it) }
+                            )
+                        }
+                        destDir.mkdirs()
+                        val extracted = unzipFirstRom(context, doc.uri, destDir)
+                        if (extracted != null && addEntry(games, extracted)) added++
+                    }
                 }
             }
         }

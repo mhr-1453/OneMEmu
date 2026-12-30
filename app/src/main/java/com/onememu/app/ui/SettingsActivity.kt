@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onememu.app.CrashReportDialog
+import com.onememu.app.data.AppLanguage
 import com.onememu.app.data.AppTheme
 import com.onememu.app.data.GamepadSkin
 import com.onememu.app.data.RetroArchShader
@@ -76,6 +78,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        syncLanguage(this)
         themeState.value = Settings.appTheme(this)
         setContent {
             OneMEmuTheme(themeState.value) {
@@ -116,10 +119,11 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
-private enum class SettingsSection(val label: String, val icon: ImageVector) {
-    DISPLAY("Görüntü", Icons.Filled.Tv),
-    CONTROLS("Kontroller", Icons.Filled.Gamepad),
-    DEVICES("Harici cihazlar", Icons.Filled.Bluetooth);
+private enum class SettingsSection(val trLabel: String, val enLabel: String, val icon: ImageVector) {
+    DISPLAY("Görüntü", "Display", Icons.Filled.Tv),
+    CONTROLS("Kontroller", "Controls", Icons.Filled.Gamepad),
+    DEVICES("Harici cihazlar", "External devices", Icons.Filled.Bluetooth),
+    LANGUAGE("Dil", "Language", Icons.Filled.Translate);
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,7 +141,7 @@ private fun SettingsScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Text("Ayarlar", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text(text("Ayarlar", "Settings"), fontWeight = FontWeight.Bold, fontSize = 22.sp)
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -145,7 +149,7 @@ private fun SettingsScreen(
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = text("Geri", "Back"))
                     }
                 }
             )
@@ -264,7 +268,7 @@ private fun SettingsNavItem(
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                section.label,
+                text(section.trLabel, section.enLabel),
                 color = if (selected) MaterialTheme.colorScheme.onPrimary
                 else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
@@ -288,6 +292,7 @@ private fun SettingsSectionBody(
             SettingsSection.DISPLAY -> DisplaySettings()
             SettingsSection.CONTROLS -> ControlsSettings()
             SettingsSection.DEVICES -> ExternalDevicesSettings()
+            SettingsSection.LANGUAGE -> LanguageSettings()
         }
     }
 }
@@ -301,10 +306,10 @@ private fun DisplaySettings() {
     var shader by remember { mutableStateOf(Settings.retroShader(context)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SettingsCard("Genel") {
+        SettingsCard(text("Genel", "General")) {
             SwitchRow(
-                title = "Oyun sesi",
-                subtitle = "Sistemin ses çıkışı",
+                title = text("Oyun sesi", "Game audio"),
+                subtitle = text("Sistemin ses çıkışı", "System audio output"),
                 checked = audio,
                 onChange = {
                     audio = it
@@ -312,8 +317,8 @@ private fun DisplaySettings() {
                 }
             )
             SwitchRow(
-                title = "Yumuşatma",
-                subtitle = "Kapalı: keskin piksel görünümü (önerilen)",
+                title = text("Yumuşatma", "Smoothing"),
+                subtitle = text("Kapalı: keskin piksel görünümü (önerilen)", "Off: sharp pixel look (recommended)"),
                 checked = smooth,
                 onChange = {
                     smooth = it
@@ -321,9 +326,9 @@ private fun DisplaySettings() {
                 }
             )
         }
-        SettingsCard("Kare atlama") {
+        SettingsCard(text("Kare atlama", "Frame skip")) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0 to "Kapalı", 1 to "1", 2 to "2", 3 to "3").forEach { (value, label) ->
+                listOf(0 to text("Kapalı", "Off"), 1 to "1", 2 to "2", 3 to "3").forEach { (value, label) ->
                     SettingsChip(
                         label = label,
                         selected = frameSkip == value,
@@ -335,14 +340,14 @@ private fun DisplaySettings() {
                 }
             }
             Text(
-                "Zayıf cihazlarda daha akıcı görünüm için bazı kareleri göstermez.",
+                text("Zayıf cihazlarda daha akıcı görünüm için bazı kareleri göstermez.", "On weaker devices, some frames may be skipped for smoother playback."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
         }
-        SettingsCard("OneMEmu shaderları") {
+        SettingsCard(text("OneMEmu shaderları", "OneMEmu shaders")) {
             Text(
-                "Kendi yazdığımız GLSL efektleri: CRT eğriliği, ışık, scanline, mask ve vignette.",
+                text("Kendi yazdığımız GLSL efektleri: CRT eğriliği, ışık, scanline, mask ve vignette.", "Our own GLSL effects: CRT curvature, glow, scanlines, mask and vignette."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -351,7 +356,7 @@ private fun DisplaySettings() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         presets.forEach { preset ->
                             SettingsChip(
-                                label = preset.label,
+                                label = text(preset.trLabel, preset.enLabel),
                                 selected = shader == preset,
                                 onClick = {
                                     shader = preset
@@ -373,10 +378,10 @@ private fun ControlsSettings() {
     var skinSelection by remember { mutableStateOf(Settings.gamepadSkinId(context)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SettingsCard("Dokunma") {
+        SettingsCard(text("Dokunma", "Touch")) {
             SwitchRow(
-                title = "Dokunma titreşimi",
-                subtitle = "Düğmelere basınca titrer",
+                title = text("Dokunma titreşimi", "Touch vibration"),
+                subtitle = text("Düğmelere basınca titrer", "Vibrates when buttons are pressed"),
                 checked = haptics,
                 onChange = {
                     haptics = it
@@ -384,13 +389,13 @@ private fun ControlsSettings() {
                 }
             )
         }
-        SettingsCard("Kontrol skini") {
+        SettingsCard(text("Kontrol skini", "Control skin")) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GamepadSkin.entries.filterNot { it == GamepadSkin.NEON }.chunked(2).forEach { skins ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         skins.forEach { skin ->
                             SettingsChip(
-                                label = skin.label,
+                                label = text(skin.trLabel, skin.enLabel),
                                 selected = skinSelection == skin.id,
                                 onClick = {
                                     skinSelection = skin.id
@@ -402,7 +407,40 @@ private fun ControlsSettings() {
                 }
             }
             Text(
-                "Konsol tasarımlı, klasik veya skin olmadan oynayabilirsin.",
+                text("Konsol tasarımlı, klasik veya skin olmadan oynayabilirsin.", "Play with a console design, classic, or no skin."),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun LanguageSettings() {
+    val context = LocalContext.current
+    var language by remember { mutableStateOf(Settings.language(context)) }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsCard(text("Dil", "Language")) {
+            Text(
+                text("Arayüz dilini seç.", "Choose the interface language."),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppLanguage.entries.forEach { option ->
+                    SettingsChip(
+                        label = option.label,
+                        selected = language == option,
+                        onClick = {
+                            language = option
+                            setLanguage(context, option)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            Text(
+                text("Değişiklikler hemen uygulanır.", "Changes apply immediately."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -421,9 +459,9 @@ private fun ExternalDevicesSettings() {
         if (granted) bluetoothDevices = bondedBluetoothDevices(context)
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SettingsCard("Bluetooth gamepad") {
+        SettingsCard(text("Bluetooth gamepad", "Bluetooth gamepad")) {
             Text(
-                "Bluetooth gamepad'i eşleştirmek için sistemin Bluetooth ayarlarını açabilirsin.",
+                text("Bluetooth gamepad'i eşleştirmek için sistemin Bluetooth ayarlarını açabilirsin.", "You can open system Bluetooth settings to pair a Bluetooth gamepad."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -433,7 +471,7 @@ private fun ExternalDevicesSettings() {
                         context.startActivity(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS))
                     }
                 ) {
-                    Text("Bluetooth ayarları")
+                    Text(text("Bluetooth ayarları", "Bluetooth settings"))
                 }
                 Button(
                     onClick = {
@@ -446,28 +484,28 @@ private fun ExternalDevicesSettings() {
                         }
                     }
                 ) {
-                    Text("Cihazları listele")
+                    Text(text("Cihazları listele", "List devices"))
                 }
             }
             if (bluetoothDevices.isNotEmpty()) {
                 Text(
-                    "Eşleştirilmiş: ${bluetoothDevices.joinToString(", ")}",
+                    text("Eşleştirilmiş: ${bluetoothDevices.joinToString(", ")}", "Paired: ${bluetoothDevices.joinToString(", ")}"),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 13.sp
                 )
             }
         }
-        SettingsCard("Kablolu gamepad") {
+        SettingsCard(text("Kablolu gamepad", "Wired gamepad")) {
             Text(
-                "USB gamepad'i tak; algılanan cihazlar aşağıda listelenir.",
+                text("USB gamepad'i tak; algılanan cihazlar aşağıda listelenir.", "Connect a USB gamepad; detected devices are listed below."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
             Button(onClick = { usbDevices = usbDeviceNames(context) }) {
-                Text("Yenile")
+                Text(text("Yenile", "Refresh"))
             }
             Text(
-                if (usbDevices.isEmpty()) "Bağlı USB cihazı bulunamadı."
+                if (usbDevices.isEmpty()) text("Bağlı USB cihazı bulunamadı.", "No connected USB device found.")
                 else usbDevices.joinToString("\n"),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp
@@ -498,39 +536,6 @@ private fun usbDeviceNames(context: Context): List<String> {
         }
     } catch (_: Exception) {
         emptyList()
-    }
-}
-
-@Composable
-private fun ThemeSettings(
-    theme: AppTheme,
-    onThemeChange: (AppTheme) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SettingsCard("Arayüz teması") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTheme.entries.filterNot { it == AppTheme.SWITCH }.forEach { option ->
-                    SettingsChip(
-                        label = option.label,
-                        selected = theme == option,
-                        onClick = { onThemeChange(option) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-            Text(
-                "Yeşil vurgulu nötr koyu OneMEmu teması.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp
-            )
-        }
-        SettingsCard("Yerleşim") {
-            Text(
-                "Yatay ekranda bölümler yan menüde, dikey ekranda üst sekmede gösterilir.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp
-            )
-        }
     }
 }
 

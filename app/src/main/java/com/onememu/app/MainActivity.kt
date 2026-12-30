@@ -97,6 +97,8 @@ import com.onememu.app.data.Settings
 import com.onememu.app.data.ThumbnailStore
 import com.onememu.app.ui.OneMEmuTheme
 import com.onememu.app.ui.SettingsActivity
+import com.onememu.app.ui.syncLanguage
+import com.onememu.app.ui.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -109,6 +111,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        syncLanguage(this)
         appTheme = Settings.appTheme(this)
         if (appTheme == AppTheme.SWITCH) {
             openSwitchHome()
@@ -128,6 +131,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        syncLanguage(this)
         val newTheme = Settings.appTheme(this)
         if (newTheme == AppTheme.SWITCH) {
             openSwitchHome()
@@ -183,7 +187,7 @@ class MainActivity : ComponentActivity() {
 internal fun pinGame(context: Context, game: GameEntry) {
     val manager = context.getSystemService(ShortcutManager::class.java)
     if (manager == null) {
-        Toast.makeText(context, "Kısayol oluşturulamadı", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, text("Kısayol oluşturulamadı", "Could not create shortcut"), Toast.LENGTH_SHORT).show()
         return
     }
     val intent = Intent(context, EmulatorActivity::class.java)
@@ -205,18 +209,18 @@ internal fun pinGame(context: Context, game: GameEntry) {
     }
     Toast.makeText(
         context,
-        if (pinned) "Ana ekrana eklendi" else "Kısayol oluşturulamadı",
+        if (pinned) text("Ana ekrana eklendi", "Added to home screen") else text("Kısayol oluşturulamadı", "Could not create shortcut"),
         Toast.LENGTH_SHORT
     ).show()
 }
 
 /** Bottom navigation destinations: Ana Sayfa / Arama / Favoriler / Sistemler. */
-internal enum class Tab(val label: String, val icon: ImageVector) {
-    Home("Ana Sayfa", Icons.Filled.Home),
-    Recents("Son Oynananlar", Icons.Filled.PlayArrow),
-    Search("Arama", Icons.Filled.Search),
-    Favorites("Favoriler", Icons.Filled.Favorite),
-    Systems("Sistemler", Icons.Filled.Gamepad)
+internal enum class Tab(val trLabel: String, val enLabel: String, val icon: ImageVector) {
+    Home("Ana Sayfa", "Home", Icons.Filled.Home),
+    Recents("Son Oynananlar", "Recently Played", Icons.Filled.PlayArrow),
+    Search("Arama", "Search", Icons.Filled.Search),
+    Favorites("Favoriler", "Favorites", Icons.Filled.Favorite),
+    Systems("Sistemler", "Systems", Icons.Filled.Gamepad)
 }
 
 private const val GAME_PAGE_SIZE = 20
@@ -252,9 +256,9 @@ private fun MainTabsScreen(
                 try {
                     val added = withContext(Dispatchers.IO) { GameLibrary.importFrom(context, uri) }
                     reloadGames()
-                    Toast.makeText(context, "Tarama tamamlandı: $added yeni oyun eklendi", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, text("Tarama tamamlandı: $added yeni oyun eklendi", "Scan complete: $added new games added"), Toast.LENGTH_SHORT).show()
                 } catch (error: Exception) {
-                    Toast.makeText(context, "Tarama başarısız: ${error.message ?: "Bilinmeyen hata"}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, text("Tarama başarısız: ${error.message ?: "Bilinmeyen hata"}", "Scan failed: ${error.message ?: "Unknown error"}"), Toast.LENGTH_LONG).show()
                 } finally {
                     scanning = false
                 }
@@ -295,7 +299,7 @@ private fun MainTabsScreen(
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val headerTitle = when (tab) {
-        Tab.Favorites, Tab.Systems -> tab.label
+        Tab.Favorites, Tab.Systems -> text(tab.trLabel, tab.enLabel)
         else -> null
     }
     val openSettings = {
@@ -304,8 +308,8 @@ private fun MainTabsScreen(
     val tabContent: @Composable () -> Unit = {
         if (!libraryLoaded) {
             EmptyState(
-                title = "Kütüphane yükleniyor",
-                message = "Oyunlar hazırlanıyor…"
+                title = text("Kütüphane yükleniyor", "Library loading"),
+                message = text("Oyunlar hazırlanıyor…", "Games are being prepared…")
             )
         } else {
             when (tab) {
@@ -412,7 +416,7 @@ private fun MainTabsScreen(
                 ExtendedFloatingActionButton(
                     onClick = requestAddGame,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Oyun ekle") },
+                    text = { Text(text("Oyun ekle", "Add game")) },
                     shape = RoundedCornerShape(24.dp),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -496,8 +500,8 @@ private fun MainTabsScreen(
     pendingRemove?.let { game ->
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
-            title = { Text("Oyun kaldırılsın mı?") },
-            text = { Text("${game.title} kütüphaneden kaldırılsın mı? Kopyalanan ROM dosyası da silinir.") },
+            title = { Text(text("Oyun kaldırılsın mı?", "Remove game?")) },
+            text = { Text(text("${game.title} kütüphaneden kaldırılsın mı? Kopyalanan ROM dosyası da silinir.", "${game.title} will be removed from the library? The copied ROM file will also be deleted.")) },
             confirmButton = {
                 TextButton(onClick = {
                     val removed = game
@@ -506,10 +510,10 @@ private fun MainTabsScreen(
                         withContext(Dispatchers.IO) { GameLibrary.remove(context, removed) }
                         reloadGames()
                     }
-                }) { Text("Kaldır") }
+                }) { Text(text("Kaldır", "Remove")) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRemove = null }) { Text("İptal") }
+                TextButton(onClick = { pendingRemove = null }) { Text(text("İptal", "Cancel")) }
             }
         )
     }
@@ -523,10 +527,10 @@ private fun HomeTab(
 ) {
     if (games.isEmpty()) {
         EmptyState(
-            title = "Oyun kütüphanen boş",
-            message = "\"Oyun ekle\"ye bas ve ROM dosyalarının bulunduğu klasörü seç " +
-                "(.nes, .sfc, .smc, .gb, .gbc, .gba veya .zip). " +
-                "Dosyalar uygulamaya kopyalanır, depolama izni gerekmez."
+            title = text("Oyun kütüphanen boş", "Your game library is empty"),
+            message = text("\"Oyun ekle\"ye bas ve ROM dosyalarının bulunduğu klasörü seç ", "Tap \"Add game\" and select the folder containing your ROM files. ") +
+                text("(.nes, .sfc, .smc, .gb, .gbc, .gba veya .zip). ", "(.nes, .sfc, .smc, .gb, .gbc, .gba or .zip). ") +
+                text("Dosyalar uygulamaya kopyalanır, depolama izni gerekmez.", "Files are copied to the app; no storage permission is required.")
         )
         return
     }
@@ -547,7 +551,7 @@ private fun HomeTab(
         if (recents.isNotEmpty()) {
             item(key = "recents-header", span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    Text("Son Oynananlar", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text("Son Oynananlar", "Recently Played"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -562,7 +566,7 @@ private fun HomeTab(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Text("Tüm Oyunlar", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text("Tüm Oyunlar", "All Games"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -594,15 +598,15 @@ private fun RecentsTab(
     }
     Column(Modifier.fillMaxSize()) {
         Text(
-            "Son Oynananlar • ${recents.size}",
+            text("Son Oynananlar • ${recents.size}", "Recently Played • ${recents.size}"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
         )
         if (recents.isEmpty()) {
             EmptyState(
-                title = "Son oynanan oyun yok",
-                message = "Bir oyun açtığında burada görünecek."
+                title = text("Son oynanan oyun yok", "No recently played games"),
+                message = text("Bir oyun açtığında burada görünecek.", "It will appear here when you open a game.")
             )
         } else {
             GameGrid(recents, onPlay, onLongPress)
@@ -625,14 +629,14 @@ private fun SearchTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("Oyun ara…") },
+            placeholder = { Text(text("Oyun ara…", "Search games…")) },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null)
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle")
+                        Icon(Icons.Filled.Close, contentDescription = text("Aramayı temizle", "Clear search"))
                     }
                 }
             },
@@ -656,16 +660,16 @@ private fun SearchTab(
             }
         }
         Text(
-            if (trimmed.isEmpty()) "${games.size} oyun" else "${results.size} sonuç",
+            if (trimmed.isEmpty()) text("${games.size} oyun", "${games.size} games") else text("${results.size} sonuç", "${results.size} results"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
         )
         if (results.isEmpty()) {
             EmptyState(
-                title = if (trimmed.isEmpty()) "Aramaya başla" else "Sonuç yok",
-                message = if (trimmed.isEmpty()) "Kütüphanendeki oyunlar arasında arama yapabilirsin."
-                else "\"$trimmed\" ile eşleşen oyun bulunamadı."
+                title = if (trimmed.isEmpty()) text("Aramaya başla", "Start searching") else text("Sonuç yok", "No results"),
+                message = if (trimmed.isEmpty()) text("Kütüphanendeki oyunlar arasında arama yapabilirsin.", "You can search among the games in your library.")
+                else text("\"$trimmed\" ile eşleşen oyun bulunamadı.", "No games found matching \"$trimmed\".")
             )
         } else {
             GameGrid(results, onPlay, onLongPress)
@@ -682,8 +686,8 @@ private fun FavoritesTab(
     val favorites = remember(games) { games.filter { it.favorite } }
     if (favorites.isEmpty()) {
         EmptyState(
-            title = "Favori oyun yok",
-            message = "Bir oyunun kartına basılı tut ve Favorilere Ekle'yi seç."
+            title = text("Favori oyun yok", "No favorite games"),
+            message = text("Bir oyunun kartına basılı tut ve Favorilere Ekle'yi seç.", "Long-press a game card and choose Add to Favorites.")
         )
     } else {
         GameGrid(favorites, onPlay, onLongPress)
@@ -712,7 +716,7 @@ private fun SystemsTab(
         ) {
             if (availablePlatforms.isEmpty()) {
                 Text(
-                    "Henüz oyun eklenmemiş.",
+                    text("Henüz oyun eklenmemiş.", "No games have been added yet."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(8.dp)
@@ -747,7 +751,7 @@ private fun SystemsTab(
                             )
                             Spacer(Modifier.weight(1f))
                             Text(
-                                if (count == 1) "1 oyun" else "$count oyun",
+                                if (count == 1) text("1 oyun", "1 game") else text("$count oyun", "$count games"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 13.sp
                             )
@@ -764,17 +768,17 @@ private fun SystemsTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { onSelect(null) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = text("Geri", "Back"))
                 }
                 Text(
-                    "${selected.label} Oyunları",
+                    text("${selected.label} Oyunları", "${selected.label} Games"),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
             val list = remember(snapshot, selected) { snapshot.filter { it.platform == selected } }
             if (list.isEmpty()) {
-                EmptyState("Oyun yok", "Bu sistem için henüz oyun eklenmemiş.")
+                EmptyState(text("Oyun yok", "No games"), text("Bu sistem için henüz oyun eklenmemiş.", "No games have been added for this system yet."))
             } else {
                 GameGrid(list, onPlay, onLongPress)
             }
@@ -810,17 +814,17 @@ private fun GameActionsSheet(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(12.dp))
-            GameActionRow(Icons.Filled.PlayArrow, "Devam Et", onClick = onPlay)
-            GameActionRow(Icons.Filled.Refresh, "Yeniden Başlat", onClick = onRestart)
+            GameActionRow(Icons.Filled.PlayArrow, text("Devam Et", "Continue"), onClick = onPlay)
+            GameActionRow(Icons.Filled.Refresh, text("Yeniden Başlat", "Restart"), onClick = onRestart)
             GameActionRow(
                 Icons.Filled.Favorite,
-                if (game.favorite) "Favorilerden Çıkar" else "Favorilere Ekle",
+                if (game.favorite) text("Favorilerden Çıkar", "Remove from Favorites") else text("Favorilere Ekle", "Add to Favorites"),
                 onClick = onToggleFavorite
             )
-            GameActionRow(Icons.Filled.PushPin, "Ana Ekrana Sabitle", onClick = onPin)
+            GameActionRow(Icons.Filled.PushPin, text("Ana Ekrana Sabitle", "Pin to home screen"), onClick = onPin)
             GameActionRow(
                 Icons.Filled.Delete,
-                "Kütüphaneden Kaldır",
+                text("Kütüphaneden Kaldır", "Remove from library"),
                 destructive = true,
                 onClick = onRemove
             )
@@ -912,7 +916,7 @@ private fun LoadMoreButton(remaining: Int, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         TextButton(onClick = onClick) {
-            Text("Daha fazla göster ($remaining oyun)")
+            Text(text("Daha fazla göster ($remaining oyun)", "Show more ($remaining games)"))
         }
     }
 }

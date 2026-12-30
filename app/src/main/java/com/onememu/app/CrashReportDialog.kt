@@ -1,5 +1,6 @@
 package com.onememu.app
 
+import com.onememu.app.ui.text
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -25,20 +26,20 @@ object CrashReportDialog {
             .joinToString("\n")
             .ifBlank { report }
         AlertDialog.Builder(context)
-            .setTitle("Önceki hata")
-            .setMessage("$message\n\nHata kodu: $code")
+            .setTitle(text("Önceki hata", "Previous error"))
+            .setMessage(text("$message\n\nHata kodu: $code", "$message\n\nError code: $code"))
             .setCancelable(false)
-            .setPositiveButton("Kopyala") { _, _ ->
+            .setPositiveButton(text("Kopyala", "Copy")) { _, _ ->
                 val clipboard = context.getSystemService(ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(
                     ClipData.newPlainText(
-                        "OneMEmu hata raporu",
-                        "Hata kodu: $code\n$message"
+                        text("OneMEmu hata raporu", "OneMEmu error report"),
+                        text("Hata kodu: $code\n$message", "Error code: $code\n$message")
                     )
                 )
-                Toast.makeText(context, "Hata raporu kopyalandı", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, text("Hata raporu kopyalandı", "Error report copied"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Kapat") { _, _ -> }
+            .setNegativeButton(text("Kapat", "Close")) { _, _ -> }
             .show()
         file.delete()
     }

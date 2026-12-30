@@ -1,5 +1,6 @@
 package com.onememu.app
 
+import com.onememu.app.ui.text
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -126,16 +127,16 @@ internal fun RomScanOverlay(
                     )
                 }
                 Text(
-                    "Romlar taranıyor",
+                    text("Romlar taranıyor", "Scanning ROMs"),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     if (scanning) {
-                        "ROM dosyaları kütüphaneye ekleniyor, lütfen bekle…"
+                        text("ROM dosyaları kütüphaneye ekleniyor, lütfen bekle…", "ROM files are being added to the library, please wait…")
                     } else {
-                        "Tarama için ROM klasörünü seç."
+                        text("Tarama için ROM klasörünü seç.", "Select a ROM folder to scan.")
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
@@ -154,7 +155,7 @@ internal fun RomScanOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = onDismiss) {
-                            Text("Vazgeç")
+                            Text(text("Vazgeç", "Cancel"))
                         }
                         Spacer(Modifier.weight(1f))
                         Button(
@@ -165,7 +166,7 @@ internal fun RomScanOverlay(
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                         ) {
-                            Text("Klasör seç")
+                            Text(text("Klasör seç", "Select folder"))
                         }
                     }
                 }
@@ -192,8 +193,8 @@ internal fun RetroHomeTab(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 games.isEmpty() -> RetroEmptyState(
-                    title = "Oyun kütüphanen boş",
-                    message = "Oyun ekle düğmesiyle ROM klasörünü seçebilirsin."
+                    title = text("Oyun kütüphanen boş", "Your game library is empty"),
+                    message = text("Oyun ekle düğmesiyle ROM klasörünü seçebilirsin.", "You can select a ROM folder with the Add game button.")
                 )
                 trimmed.isNotEmpty() && showSearch -> RetroSearchResults(
                     games = games.filter { it.title.contains(trimmed, ignoreCase = true) },
@@ -215,14 +216,14 @@ private fun RetroSearchField(query: String, onQueryChange: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        placeholder = { Text("Oyun ara") },
+        placeholder = { Text(text("Oyun ara", "Search games")) },
         leadingIcon = {
             Icon(Icons.Filled.Search, contentDescription = null)
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle")
+                    Icon(Icons.Filled.Close, contentDescription = text("Aramayı temizle", "Clear search"))
                 }
             }
         },
@@ -261,7 +262,7 @@ private fun RetroHomeSections(
     ) {
         if (recents.isNotEmpty()) {
             item(key = "recent-header") {
-                RetroSectionHeader("SON OYNANAN OYUNLAR")
+                RetroSectionHeader(text("SON OYNANAN OYUNLAR", "RECENTLY PLAYED GAMES"))
             }
             item(key = "recent-row") {
                 RetroGameRow(
@@ -443,7 +444,7 @@ private fun RetroSeeAllCard(count: Int, onClick: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Tümü gör\n($count)",
+                text("Tümü gör\n($count)", "See all\n($count)"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -460,14 +461,14 @@ private fun RetroSearchResults(
 ) {
     if (games.isEmpty()) {
         RetroEmptyState(
-            title = "Sonuç yok",
-            message = "\"$query\" ile eşleşen oyun bulunamadı."
+            title = text("Sonuç yok", "No results"),
+            message = text("\"$query\" ile eşleşen oyun bulunamadı.", "No games found matching \"$query\".")
         )
         return
     }
     Column(Modifier.fillMaxSize()) {
         Text(
-            "${games.size} sonuç",
+            text("${games.size} sonuç", "${games.size} results"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -544,14 +545,14 @@ internal fun RetroBottomBar(
             Tab.entries.filterNot { it == Tab.Search || it == Tab.Recents }.forEach { entry ->
                 RetroNavIcon(
                     icon = entry.icon,
-                    label = entry.label,
+                    label = text(entry.trLabel, entry.enLabel),
                     selected = tab == entry,
                     onClick = { onSelect(entry) }
                 )
             }
             RetroNavIcon(
                 icon = Icons.Filled.Settings,
-                label = "Ayarlar",
+                label = text("Ayarlar", "Settings"),
                 selected = false,
                 onClick = onSettings
             )
@@ -581,14 +582,14 @@ internal fun RetroNavigationRail(
         Tab.entries.filterNot { it == Tab.Search || it == Tab.Recents }.forEach { entry ->
             RetroNavIcon(
                 icon = entry.icon,
-                label = entry.label,
+                label = text(entry.trLabel, entry.enLabel),
                 selected = tab == entry,
                 onClick = { onSelect(entry) }
             )
         }
         RetroNavIcon(
             icon = Icons.Filled.Settings,
-            label = "Ayarlar",
+            label = text("Ayarlar", "Settings"),
             selected = false,
             onClick = onSettings
         )

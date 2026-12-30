@@ -40,6 +40,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.onememu.app.core.OnememuNative
+import com.onememu.app.data.AppLanguage
 import com.onememu.app.data.CheatDatabase
 import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.GamepadSkin
@@ -47,6 +48,8 @@ import com.onememu.app.data.Platform
 import com.onememu.app.data.RetroArchShader
 import com.onememu.app.data.Settings
 import com.onememu.app.ui.SettingsActivity
+import com.onememu.app.ui.syncLanguage
+import com.onememu.app.ui.text
 import com.onememu.app.view.EmulatorGLRenderer
 import com.onememu.app.view.TouchControllerView
 import java.io.File
@@ -145,6 +148,8 @@ class EmulatorActivity : AppCompatActivity() {
     @Volatile
     private var running = false
 
+    private var uiLanguage = AppLanguage.EN
+
     private var touchMask = 0
     private var physicalMask = 0
     private val pressedGamepadKeys = mutableSetOf<Int>()
@@ -214,6 +219,8 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        syncLanguage(this)
+        uiLanguage = Settings.language(this)
         romPath = intent.getStringExtra(EXTRA_ROM_PATH) ?: ""
         if (romPath.isEmpty()) {
             finish()
@@ -340,7 +347,7 @@ class EmulatorActivity : AppCompatActivity() {
             setImageResource(android.R.drawable.ic_menu_more)
             background = null
             setColorFilter(Color.WHITE)
-            contentDescription = "Menü"
+            contentDescription = text("Menü", "Menu")
             val size = (26 * density).toInt()
             layoutParams = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END)
                 .apply { setMargins((12 * density).toInt(), (12 * density).toInt(), 0, 0) }
@@ -370,7 +377,7 @@ class EmulatorActivity : AppCompatActivity() {
             try {
                 startEmulationUnsafe()
             } catch (t: Throwable) {
-                showFatalError("Emülatör başlatılamadı: ${t.message ?: t.javaClass.simpleName}")
+                showFatalError(text("Emülatör başlatılamadı: ${t.message ?: t.javaClass.simpleName}", "Emulator could not be started: ${t.message ?: t.javaClass.simpleName}"))
             }
             // If the activity died while loading, do not leave a loaded core
             // with a running emulation loop behind.
@@ -384,14 +391,14 @@ class EmulatorActivity : AppCompatActivity() {
         val corePath = coreFor(romPath)
         if (corePath == null) {
             showFatalError(
-                "Desteklenmeyen dosya türü: .${romPath.substringAfterLast('.', "?")}\n" +
-                    "Desteklenenler: .nes .fds .unf .unif .sfc .smc .gb .gbc .gba"
+                text("Desteklenmeyen dosya türü: .${romPath.substringAfterLast('.', "?")}\n", "Unsupported file type: .${romPath.substringAfterLast('.', "?")}\n") +
+                    text("Desteklenenler: .nes .fds .unf .unif .sfc .smc .gb .gbc .gba", "Supported: .nes .fds .unf .unif .sfc .smc .gb .gbc .gba")
             )
             return
         }
         val rom = File(romPath)
         if (!rom.exists() || rom.length() == 0L) {
-            showFatalError("ROM dosyası bulunamadı: ${rom.name}")
+            showFatalError(text("ROM dosyası bulunamadı: ${rom.name}", "ROM file not found: ${rom.name}"))
             return
         }
         val systemDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }
@@ -400,7 +407,7 @@ class EmulatorActivity : AppCompatActivity() {
         val data = try {
             rom.readBytes()
         } catch (e: Exception) {
-            showFatalError("ROM okunamadı: ${e.message ?: "bilinmeyen hata"}")
+            showFatalError(text("ROM okunamadı: ${e.message ?: "bilinmeyen hata"}", "ROM could not be read: ${e.message ?: "unknown error"}"))
             return
         }
 
@@ -409,8 +416,8 @@ class EmulatorActivity : AppCompatActivity() {
             )
         ) {
             showFatalError(
-                "Çekirdek yüklenemedi: ${File(corePath).name}\n" +
-                    (OnememuNative.nativeLastError() ?: "Bilinmeyen hata")
+                text("Çekirdek yüklenemedi: ${File(corePath).name}\n", "Core could not be loaded: ${File(corePath).name}\n") +
+                    (OnememuNative.nativeLastError() ?: text("Bilinmeyen hata", "Unknown error"))
             )
             return
         }
@@ -440,8 +447,8 @@ class EmulatorActivity : AppCompatActivity() {
 
         if (!OnememuNative.nativeStartGame(callbacks)) {
             showFatalError(
-                "Emülasyon başlatılamadı\n" +
-                    (OnememuNative.nativeLastError() ?: "Bilinmeyen hata")
+                text("Emülasyon başlatılamadı\n", "Emulation could not be started\n") +
+                    (OnememuNative.nativeLastError() ?: text("Bilinmeyen hata", "Unknown error"))
             )
             return
         }
@@ -650,7 +657,7 @@ class EmulatorActivity : AppCompatActivity() {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             background = null
             setColorFilter(Color.WHITE)
-            contentDescription = "Kapat"
+            contentDescription = text("Kapat", "Close")
             layoutParams = LinearLayout.LayoutParams(
                 (32 * density).toInt(),
                 (32 * density).toInt()
@@ -658,7 +665,7 @@ class EmulatorActivity : AppCompatActivity() {
             setOnClickListener { toggleMenuPanel() }
         }
         val title = TextView(this).apply {
-            text = "Oyun Menüsü"
+            text = text("Oyun Menüsü", "Game Menu")
             setTextColor(Color.WHITE)
             textSize = 24f
             setPadding((12 * density).toInt(), 0, 0, 0)
@@ -666,25 +673,25 @@ class EmulatorActivity : AppCompatActivity() {
         header.addView(close)
         header.addView(title)
         content.addView(header)
-        addMenuItem(content, android.R.drawable.ic_menu_save, "Kaydet") { showStateSlots(true) }
-        addMenuItem(content, android.R.drawable.ic_menu_revert, "Yükle") { showStateSlots(false) }
-        addMenuItem(content, android.R.drawable.ic_menu_close_clear_cancel, "Çık") { finish() }
-        addMenuItem(content, android.R.drawable.ic_menu_rotate, "Yeniden başlat") {
+        addMenuItem(content, android.R.drawable.ic_menu_save, text("Kaydet", "Save")) { showStateSlots(true) }
+        addMenuItem(content, android.R.drawable.ic_menu_revert, text("Yükle", "Load")) { showStateSlots(false) }
+        addMenuItem(content, android.R.drawable.ic_menu_close_clear_cancel, text("Çık", "Exit")) { finish() }
+        addMenuItem(content, android.R.drawable.ic_menu_rotate, text("Yeniden başlat", "Restart")) {
             OnememuNative.nativeReset()
-            toast("Oyun yeniden başlatıldı")
+            toast(text("Oyun yeniden başlatıldı", "Game restarted"))
         }
-        addMenuToggle(content, android.R.drawable.ic_menu_set_as, "Sesi Kapat", !audioEnabled) { muted ->
+        addMenuToggle(content, android.R.drawable.ic_menu_set_as, text("Sesi Kapat", "Mute"), !audioEnabled) { muted ->
             setAudioMuted(muted)
         }
-        addMenuToggle(content, android.R.drawable.ic_media_ff, "Hızlı-Ileri", fastForward) { enabled ->
+        addMenuToggle(content, android.R.drawable.ic_media_ff, text("Hızlı-Ileri", "Fast-forward"), fastForward) { enabled ->
             fastForward = enabled
             OnememuNative.nativeSetFastForward(enabled)
-            toast(if (enabled) "Hızlı ileri açık" else "Hızlı ileri kapalı")
+            toast(if (enabled) text("Hızlı ileri açık", "Fast-forward on") else text("Hızlı ileri kapalı", "Fast-forward off"))
         }
-        addMenuItem(content, android.R.drawable.ic_menu_info_details, "Ayarlar") {
+        addMenuItem(content, android.R.drawable.ic_menu_info_details, text("Ayarlar", "Settings")) {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        addMenuItem(content, android.R.drawable.ic_menu_compass, "Hileler") { showCheats() }
+        addMenuItem(content, android.R.drawable.ic_menu_compass, text("Hileler", "Cheats")) { showCheats() }
         rootView.addView(panel)
         menuPanel = panel
         setMenuPaused(true)
@@ -801,7 +808,7 @@ class EmulatorActivity : AppCompatActivity() {
                 }
             }
         }
-        toast(if (muted) "Ses kapatıldı" else "Ses açıldı")
+        toast(if (muted) text("Ses kapatıldı", "Audio muted") else text("Ses açıldı", "Audio unmuted"))
     }
 
     private fun styleDialog(dialog: AlertDialog, cornerRadiusDp: Float = 28f) {
@@ -839,7 +846,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         container.addView(
             TextView(this).apply {
-                text = if (save) "Kaydet" else "Yükle"
+                text = if (save) text("Kaydet", "Save") else text("Yükle", "Load")
                 setTextColor(Color.WHITE)
                 textSize = 24f
                 setPadding(0, 0, 0, (20 * density).toInt())
@@ -861,7 +868,7 @@ class EmulatorActivity : AppCompatActivity() {
         )
         val dialog = AlertDialog.Builder(this)
             .setView(container)
-            .setNegativeButton("Kapat", null)
+            .setNegativeButton(text("Kapat", "Close"), null)
             .create()
         styleDialog(dialog)
         dialog.setOnDismissListener {
@@ -928,7 +935,7 @@ class EmulatorActivity : AppCompatActivity() {
             }
             texts.addView(
                 TextView(this).apply {
-                    text = "Durum $slot"
+                    text = text("Durum $slot", "Slot $slot")
                     setTextColor(Color.WHITE)
                     textSize = 18f
                 }
@@ -939,7 +946,7 @@ class EmulatorActivity : AppCompatActivity() {
                         SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
                             .format(Date(file.lastModified()))
                     } else {
-                        "Boş"
+                        text("Boş", "Empty")
                     }
                     setTextColor(Color.LTGRAY)
                     textSize = 14f
@@ -1009,28 +1016,28 @@ class EmulatorActivity : AppCompatActivity() {
     private fun saveState(slot: Int = 1) {
         val bytes = OnememuNative.nativeSerializeState()
         if (bytes == null) {
-            toast("Durum kaydedilemedi")
+            toast(text("Durum kaydedilemedi", "Could not save state"))
             return
         }
         try {
             stateFile(slot).writeBytes(bytes)
             saveStateThumbnail(slot)
-            toast("Durum $slot kaydedildi")
+            toast(text("Durum $slot kaydedildi", "Slot $slot saved"))
         } catch (_: Exception) {
-            toast("Durum kaydedilemedi")
+            toast(text("Durum kaydedilemedi", "Could not save state"))
         }
     }
 
     private fun loadState(slot: Int = 1) {
         val file = stateFile(slot)
         if (!file.exists()) {
-            toast("Kaydedilmiş durum yok")
+            toast(text("Kaydedilmiş durum yok", "No saved state"))
             return
         }
         if (OnememuNative.nativeUnserializeState(file.readBytes())) {
-            toast("Durum $slot yüklendi")
+            toast(text("Durum $slot yüklendi", "Slot $slot loaded"))
         } else {
-            toast("Durum yüklenemedi")
+            toast(text("Durum yüklenemedi", "Could not load state"))
         }
     }
 
@@ -1055,13 +1062,13 @@ class EmulatorActivity : AppCompatActivity() {
         }
         container.addView(
             TextView(this).apply {
-                text = "Hileler • $gameTitle"
+                text = text("Hileler • $gameTitle", "Cheats • $gameTitle")
                 setTextColor(Color.WHITE)
                 textSize = 24f
             }
         )
         val status = TextView(this).apply {
-            text = "Hileler yükleniyor…"
+            text = text("Hileler yükleniyor…", "Loading cheats…")
             setTextColor(Color.LTGRAY)
             textSize = 14f
             setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
@@ -1069,7 +1076,7 @@ class EmulatorActivity : AppCompatActivity() {
         container.addView(status)
         container.addView(
             TextView(this).apply {
-                text = "Oyun kütüphanesini tara"
+                text = text("Oyun kütüphanesini tara", "Scan game library")
                 setTextColor(Color.rgb(191, 247, 54))
                 textSize = 15f
                 setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
@@ -1089,7 +1096,7 @@ class EmulatorActivity : AppCompatActivity() {
         }
         container.addView(cheatScroll)
         val input = EditText(this).apply {
-            hint = "Özel hile kodu"
+            hint = text("Özel hile kodu", "Custom cheat code")
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT
             setTextColor(Color.WHITE)
@@ -1103,7 +1110,7 @@ class EmulatorActivity : AppCompatActivity() {
             gravity = Gravity.END
         }
         val reset = Button(this).apply {
-            text = "Sıfırla"
+            text = text("Sıfırla", "Reset")
             setTextColor(Color.WHITE)
             setTextSize(14f)
             background = roundedButtonBackground(Color.rgb(58, 63, 72), density)
@@ -1116,15 +1123,15 @@ class EmulatorActivity : AppCompatActivity() {
                     list.removeAllViews()
                     rowUpdaters.clear()
                     updateCheatScroll(cheatScroll, 0, density)
-                    status.text = "Hileler sıfırlandı. Hileler yükleniyor…"
+                    status.text = text("Hileler sıfırlandı. Hileler yükleniyor…", "Cheats reset. Loading cheats…")
                     loadReadyCheats(status, list, cheatScroll, density, rowUpdaters, manualCheatCodes)
                 } else {
-                    status.text = "Bu çekirdek hile desteklemiyor"
+                    status.text = text("Bu çekirdek hile desteklemiyor", "This core does not support cheats")
                 }
             }
         }
         val add = Button(this).apply {
-            text = "Ekle"
+            text = text("Ekle", "Add")
             background = roundedButtonBackground(Color.rgb(191, 247, 54), density)
             backgroundTintList = null
             setTextColor(Color.rgb(11, 11, 20))
@@ -1132,13 +1139,13 @@ class EmulatorActivity : AppCompatActivity() {
             setOnClickListener {
                 val code = input.text.toString().trim()
                 if (code.isEmpty()) {
-                    status.text = "Hile kodu gir"
+                    status.text = text("Hile kodu gir", "Enter cheat code")
                 } else if (setCheatEnabled(code, true, rowUpdaters)) {
                     if (code !in manualCheatCodes) manualCheatCodes.add(code)
                     if (rowUpdaters[code].isNullOrEmpty()) {
                         list.addView(
                             createCheatRow(
-                                "Özel hile ${manualCheatCodes.indexOf(code) + 1}",
+                                text("Özel hile ${manualCheatCodes.indexOf(code) + 1}", "Custom cheat ${manualCheatCodes.indexOf(code) + 1}"),
                                 code,
                                 true,
                                 density,
@@ -1150,9 +1157,9 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                     updateCheatScroll(cheatScroll, list.childCount, density)
                     input.text.clear()
-                    status.text = "Hile eklendi"
+                    status.text = text("Hile eklendi", "Cheat added")
                 } else {
-                    status.text = "Hile eklenemedi; çekirdek desteklemiyor olabilir"
+                    status.text = text("Hile eklenemedi; çekirdek desteklemiyor olabilir", "Could not add cheat; the core may not support it")
                 }
             }
         }
@@ -1161,7 +1168,7 @@ class EmulatorActivity : AppCompatActivity() {
         container.addView(buttons)
         val dialog = AlertDialog.Builder(this)
             .setView(container)
-            .setNegativeButton("Kapat", null)
+            .setNegativeButton(text("Kapat", "Close"), null)
             .create()
         styleDialog(dialog, 36f)
         dialog.setOnDismissListener { rowUpdaters.clear() }
@@ -1193,7 +1200,7 @@ class EmulatorActivity : AppCompatActivity() {
         val platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
         if (platform == null) {
             updateCheatScroll(scroll, 0, density)
-            status.text = "Bu platform için hile veritabanı yok"
+            status.text = text("Bu platform için hile veritabanı yok", "No cheat database for this platform")
             return
         }
         loadExecutor.execute {
@@ -1207,12 +1214,12 @@ class EmulatorActivity : AppCompatActivity() {
                     val readyCodes = cheats.map { it.code }.toSet()
                     val manualOnly = manualCheatCodes.filter { it !in readyCodes }
                     if (cheats.isEmpty() && manualOnly.isEmpty()) {
-                        status.text = "Bu oyun için hazır hile bulunamadı. Özel kod ekleyebilirsin."
+                        status.text = text("Bu oyun için hazır hile bulunamadı. Özel kod ekleyebilirsin.", "No ready-made cheats found for this game. You can add a custom code.")
                     } else {
                         val summary = mutableListOf<String>()
-                        if (cheats.isNotEmpty()) summary += "${cheats.size} hazır hile"
-                        if (manualOnly.isNotEmpty()) summary += "${manualOnly.size} özel hile"
-                        status.text = "${summary.joinToString(" • ")}. Anahtarı kaydırarak aç/kapa yapabilirsin."
+                        if (cheats.isNotEmpty()) summary += text("${cheats.size} hazır hile", "${cheats.size} ready-made cheats")
+                        if (manualOnly.isNotEmpty()) summary += text("${manualOnly.size} özel hile", "${manualOnly.size} custom cheats")
+                        status.text = text("${summary.joinToString(" • ")}. Anahtarı kaydırarak aç/kapa yapabilirsin.", "${summary.joinToString(" • ")}. Use the switch to turn cheats on/off.")
                         cheats.forEach { item ->
                             list.addView(
                                 createCheatRow(
@@ -1229,7 +1236,7 @@ class EmulatorActivity : AppCompatActivity() {
                         manualOnly.forEach { code ->
                             list.addView(
                                 createCheatRow(
-                                    "Özel hile ${manualCheatCodes.indexOf(code) + 1}",
+                                    text("Özel hile ${manualCheatCodes.indexOf(code) + 1}", "Custom cheat ${manualCheatCodes.indexOf(code) + 1}"),
                                     code,
                                     cheatEnabled[code] ?: false,
                                     density,
@@ -1245,7 +1252,7 @@ class EmulatorActivity : AppCompatActivity() {
             } catch (error: Exception) {
                 mainHandler.post {
                     updateCheatScroll(scroll, 0, density)
-                    status.text = "Hile veritabanına bağlanılamadı: ${error.message ?: "bilinmeyen hata"}"
+                    status.text = text("Hile veritabanına bağlanılamadı: ${error.message ?: "bilinmeyen hata"}", "Could not connect to cheat database: ${error.message ?: "unknown error"}")
                 }
             }
         }
@@ -1255,7 +1262,7 @@ class EmulatorActivity : AppCompatActivity() {
         loadExecutor.execute {
             val games = GameLibrary.load(this@EmulatorActivity)
             if (games.isEmpty()) {
-                mainHandler.post { status.text = "Kütüphane boş" }
+                mainHandler.post { status.text = text("Kütüphane boş", "Library empty") }
             } else {
                 var matches = 0
                 games.forEachIndexed { index, game ->
@@ -1268,11 +1275,11 @@ class EmulatorActivity : AppCompatActivity() {
                     } catch (_: Exception) {
                     }
                     mainHandler.post {
-                        status.text = "Taranıyor: ${index + 1}/${games.size}"
+                        status.text = text("Taranıyor: ${index + 1}/${games.size}", "Scanning: ${index + 1}/${games.size}")
                     }
                 }
                 mainHandler.post {
-                    status.text = "$matches/${games.size} oyunda hile bulundu"
+                    status.text = text("$matches/${games.size} oyunda hile bulundu", "Cheats found in $matches/${games.size} games")
                 }
             }
         }
@@ -1290,7 +1297,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (isNew) cheatCodes.add(code)
         cheatEnabled[code] = enabled
         rowUpdaters[code]?.toList()?.forEach { it() }
-        toast(if (enabled) "Hile açıldı" else "Hile kapatıldı")
+        toast(if (enabled) text("Hile açıldı", "Cheat enabled") else text("Hile kapatıldı", "Cheat disabled"))
         return true
     }
 
@@ -1337,7 +1344,7 @@ class EmulatorActivity : AppCompatActivity() {
             textSize = 14f
         }
         fun updateState() {
-            stateText.text = if (currentEnabled) "AÇIK" else "KAPALI"
+            stateText.text = if (currentEnabled) text("AÇIK", "ON") else text("KAPALI", "OFF")
             stateText.setTextColor(
                 if (currentEnabled) Color.rgb(191, 247, 54) else Color.LTGRAY
             )
@@ -1386,26 +1393,26 @@ class EmulatorActivity : AppCompatActivity() {
         val code = CrashReport.code(message)
         mainHandler.post {
             if (isFinishing || isDestroyed) return@post
-            showErrorDialog("Hata", message, code, true)
+            showErrorDialog(text("Hata", "Error"), message, code, true)
         }
     }
 
     private fun showErrorDialog(title: String, message: String, code: String, finishOnClose: Boolean) {
         val dialog = AlertDialog.Builder(this)
             .setTitle(title)
-            .setMessage("$message\n\nHata kodu: $code")
+            .setMessage(text("$message\n\nHata kodu: $code", "$message\n\nError code: $code"))
             .setCancelable(false)
-            .setPositiveButton("Kopyala") { _, _ ->
+            .setPositiveButton(text("Kopyala", "Copy")) { _, _ ->
                 val clipboard = getSystemService(ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(
                     ClipData.newPlainText(
-                        "OneMEmu hata raporu",
-                        "Hata kodu: $code\n$message"
+                        text("OneMEmu hata raporu", "OneMEmu error report"),
+                        text("Hata kodu: $code\n$message", "Error code: $code\n$message")
                     )
                 )
-                toast("Hata raporu kopyalandı")
+                toast(text("Hata raporu kopyalandı", "Error report copied"))
             }
-            .setNegativeButton("Kapat") { _, _ ->
+            .setNegativeButton(text("Kapat", "Close")) { _, _ ->
                 if (finishOnClose) finish()
             }
             .create()
@@ -1444,6 +1451,13 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val language = Settings.language(this)
+        if (language != uiLanguage) {
+            uiLanguage = language
+            syncLanguage(this)
+            recreate()
+            return
+        }
         if (::surfaceView.isInitialized) surfaceView.onResume()
         applySettings()
         synchronized(frameLock) {
