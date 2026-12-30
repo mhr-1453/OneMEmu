@@ -137,7 +137,7 @@ class EmulatorGLRenderer(
         if (result == 0) {
             GLES20.glDeleteShader(vertex)
             GLES20.glDeleteShader(fragment)
-            throw IllegalStateException("Program oluşturulamadı")
+            throw IllegalStateException(text("Program oluşturulamadı", "Could not create program"))
         }
         GLES20.glAttachShader(result, vertex)
         GLES20.glAttachShader(result, fragment)
@@ -149,14 +149,14 @@ class EmulatorGLRenderer(
         if (status[0] == 0) {
             val log = GLES20.glGetProgramInfoLog(result)
             GLES20.glDeleteProgram(result)
-            throw IllegalStateException("Shader link hatası: $log")
+            throw IllegalStateException(text("Shader link hatası: $log", "Shader link error: $log"))
         }
         return result
     }
 
     private fun compileShader(type: Int, source: String): Int {
         val shader = GLES20.glCreateShader(type)
-        if (shader == 0) throw IllegalStateException("Shader oluşturulamadı")
+        if (shader == 0) throw IllegalStateException(text("Shader oluşturulamadı", "Could not create shader"))
         GLES20.glShaderSource(shader, source)
         GLES20.glCompileShader(shader)
         val status = IntArray(1)
@@ -164,7 +164,7 @@ class EmulatorGLRenderer(
         if (status[0] == 0) {
             val log = GLES20.glGetShaderInfoLog(shader)
             GLES20.glDeleteShader(shader)
-            throw IllegalStateException("Shader derleme hatası: $log")
+            throw IllegalStateException(text("Shader derleme hatası: $log", "Shader compilation error: $log"))
         }
         return shader
     }
