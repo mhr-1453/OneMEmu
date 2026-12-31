@@ -13,6 +13,7 @@ import android.view.KeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -91,11 +92,27 @@ class SettingsActivity : ComponentActivity() {
                     },
                     selectedSection = currentSection,
                     onSectionChange = { currentSection = it },
-                    onBack = { finish() }
+                    onBack = { goBack() }
                 )
             }
         }
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    goBack()
+                }
+            }
+        )
         CrashReportDialog.showStored(this)
+    }
+
+    private fun goBack() {
+        if (currentSection == SettingsSection.HOME) {
+            finish()
+        } else {
+            currentSection = SettingsSection.HOME
+        }
     }
 
     private fun moveSection(direction: Int) {
@@ -159,44 +176,18 @@ private fun SettingsScreen(
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val landscape = maxWidth > maxHeight
-            if (landscape) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    SettingsNavigation(
-                        selected = selectedSection,
-                        onSelect = onSectionChange,
-                        vertical = true,
-                        modifier = Modifier.width(220.dp)
+            SettingsSectionBody(
+                section = selectedSection,
+                theme = theme,
+                onThemeChange = onThemeChange,
+                onSectionChange = onSectionChange,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        horizontal = if (landscape) 20.dp else 16.dp,
+                        vertical = 12.dp
                     )
-                    SettingsSectionBody(
-                        section = selectedSection,
-                        theme = theme,
-                        onThemeChange = onThemeChange,
-                        onSectionChange = onSectionChange,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    SettingsNavigation(
-                        selected = selectedSection,
-                        onSelect = onSectionChange,
-                        vertical = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
-                    )
-                    SettingsSectionBody(
-                        section = selectedSection,
-                        theme = theme,
-                        onThemeChange = onThemeChange,
-                        onSectionChange = onSectionChange,
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    )
-                }
-            }
+            )
         }
     }
 }
