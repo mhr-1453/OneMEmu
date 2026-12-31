@@ -2,24 +2,39 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
+    android:viewportWidth="64"
+    android:viewportHeight="64">
     <path
         android:fillColor="#FF263449"
-        android:pathData="M7,4 H18 V10 H7 Z M30,4 H41 V10 H30 Z" />
+        android:pathData="M16,2 H26 V8 H16 Z M38,2 H48 V8 H38 Z" />
+    <path
+        android:fillColor="#66111722"
+        android:pathData="M20,8 H44 Q52,8 52,16 V52 Q52,60 44,60 H20 Q12,60 12,52 V16 Q12,8 20,8 Z" />
     <path
         android:fillColor="#FF4A90D9"
-        android:pathData="M5,10 H43 V39 H5 Z" />
+        android:pathData="M20,6 H44 Q52,6 52,14 V50 Q52,58 44,58 H20 Q12,58 12,50 V14 Q12,6 20,6 Z" />
     <path
         android:fillColor="#FF111722"
-        android:pathData="M18,14 H30 V26 H18 Z M9,22 H13 V26 H17 V30 H13 V34 H9 V30 H5 V26 H9 Z" />
+        android:pathData="M22,12 H42 Q44,12 44,14 V28 Q44,30 42,30 H22 Q20,30 20,28 V14 Q20,12 22,12 Z" />
+    <path
+        android:fillColor="#FF263449"
+        android:pathData="M24,14 H40 V26 H24 Z" />
+    <path
+        android:fillColor="#33F2F4FA"
+        android:pathData="M25,15 H39 V17 H25 Z" />
+    <path
+        android:fillColor="#FF111722"
+        android:pathData="M18,34 H24 V38 H28 V44 H24 V48 H18 V44 H14 V38 H18 Z" />
     <path
         android:fillColor="#FFFF5A52"
-        android:pathData="M33,20 H38 V25 H33 Z" />
+        android:pathData="M42,34 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" />
     <path
         android:fillColor="#FF9F8CFF"
-        android:pathData="M37,27 H42 V32 H37 Z" />
+        android:pathData="M46,42 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" />
+    <path
+        android:fillColor="#FF111722"
+        android:pathData="M36,50 H46 V52 H36 Z M38,54 H46 V56 H38 Z" />
     <path
         android:fillColor="#FFF2F4FA"
-        android:pathData="M18,33 H23 V35 H18 Z M26,33 H31 V35 H26 Z" />
+        android:pathData="M24,52 H30 V54 H24 Z M32,52 H38 V54 H32 Z" />
 </vector>
