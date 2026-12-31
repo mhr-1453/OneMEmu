@@ -354,7 +354,7 @@ private fun RetroGameCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier.width(132.dp).height(176.dp)
 ) {
-    Box(
+    Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -364,17 +364,17 @@ private fun RetroGameCard(
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
-        RetroPoster(game, Modifier.matchParentSize())
-        Box(
+        RetroPoster(game, Modifier.fillMaxWidth().height(132.dp))
+        Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.68f))
-                .padding(horizontal = 8.dp, vertical = 7.dp)
+                .height(44.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 game.title,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 maxLines = 2,
