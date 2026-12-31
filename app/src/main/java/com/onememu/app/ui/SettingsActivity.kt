@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Card
@@ -74,7 +75,7 @@ import com.onememu.app.data.Settings
 
 class SettingsActivity : ComponentActivity() {
     private val themeState = mutableStateOf(AppTheme.ONEMEMU)
-    private var currentSection by mutableStateOf(SettingsSection.DISPLAY)
+    private var currentSection by mutableStateOf(SettingsSection.HOME)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,9 +121,10 @@ class SettingsActivity : ComponentActivity() {
 }
 
 private enum class SettingsSection(val trLabel: String, val enLabel: String, val icon: ImageVector) {
+    HOME("Ana sayfa", "Home", Icons.Filled.Home),
     DISPLAY("Görüntü", "Display", Icons.Filled.Tv),
     CONTROLS("Kontroller", "Controls", Icons.Filled.Gamepad),
-    DEVICES("Harici cihazlar", "External devices", Icons.Filled.Bluetooth),
+    DEVICES("Bağlı cihazlar", "Connected devices", Icons.Filled.Bluetooth),
     LANGUAGE("Dil", "Language", Icons.Filled.Translate);
 }
 
@@ -172,6 +174,7 @@ private fun SettingsScreen(
                         section = selectedSection,
                         theme = theme,
                         onThemeChange = onThemeChange,
+                        onSectionChange = onSectionChange,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
@@ -189,6 +192,7 @@ private fun SettingsScreen(
                         section = selectedSection,
                         theme = theme,
                         onThemeChange = onThemeChange,
+                        onSectionChange = onSectionChange,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
                 }
@@ -278,10 +282,30 @@ private fun SettingsNavItem(
 }
 
 @Composable
+private fun SettingsHome(onSelect: (SettingsSection) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf(
+            SettingsSection.DISPLAY,
+            SettingsSection.CONTROLS,
+            SettingsSection.DEVICES,
+            SettingsSection.LANGUAGE
+        ).forEach { section ->
+            SettingsNavItem(
+                section = section,
+                selected = false,
+                onClick = { onSelect(section) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
 private fun SettingsSectionBody(
     section: SettingsSection,
     theme: AppTheme,
     onThemeChange: (AppTheme) -> Unit,
+    onSectionChange: (SettingsSection) -> Unit,
     modifier: Modifier
 ) {
     Column(
@@ -289,6 +313,7 @@ private fun SettingsSectionBody(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         when (section) {
+            SettingsSection.HOME -> SettingsHome(onSectionChange)
             SettingsSection.DISPLAY -> DisplaySettings()
             SettingsSection.CONTROLS -> ControlsSettings()
             SettingsSection.DEVICES -> ExternalDevicesSettings()
