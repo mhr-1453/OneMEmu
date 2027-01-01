@@ -27,6 +27,8 @@ android {
         }
     }
 
+    flavorDimensions += listOf("app")
+
     productFlavors {
         create("phone") {
             dimension = "app"
