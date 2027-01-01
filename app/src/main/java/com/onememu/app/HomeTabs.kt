@@ -517,15 +517,16 @@ private fun GameCard(
                 }
             }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = BorderStroke(
             if (focused) 2.dp else 1.dp,
-            if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.06f)
-        )
+            if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.07f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp, focusedElevation = 12.dp)
     ) {
         Column {
-            GamePoster(game, Modifier.fillMaxWidth().height(170.dp))
+            GamePoster(game, Modifier.fillMaxWidth().height(164.dp))
             Column(Modifier.padding(12.dp)) {
                 Text(
                     game.platform.label,
@@ -565,7 +566,7 @@ private fun GamePoster(game: GameEntry, modifier: Modifier = Modifier) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
             )
         } else {
             Box(
