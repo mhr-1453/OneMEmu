@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -72,6 +75,7 @@ import com.onememu.app.data.GameEntry
 import com.onememu.app.data.Platform
 import com.onememu.app.data.ThumbnailStore
 import com.onememu.app.ui.text
+import kotlinx.coroutines.delay
 
 private const val GAME_PAGE_SIZE = 20
 
@@ -212,15 +216,20 @@ internal fun SystemsTab(
             }
             availablePlatforms.forEach { platform ->
                     val count = counts[platform] ?: 0
+                    var focused by remember { mutableStateOf(false) }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { focused = it.isFocused }
                             .clickable { onSelect(platform) },
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant
                         ),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+                        border = BorderStroke(
+                            if (focused) 2.dp else 1.dp,
+                            if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.06f)
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -255,7 +264,18 @@ internal fun SystemsTab(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { onSelect(null) }) {
+                var backFocused by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = { onSelect(null) },
+                    modifier = Modifier
+                        .onFocusChanged { backFocused = it.isFocused }
+                        .then(
+                            if (backFocused) Modifier.border(
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                                RoundedCornerShape(24.dp)
+                            ) else Modifier
+                        )
+                ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = text("Geri", "Back"))
                 }
                 Text(
@@ -285,6 +305,11 @@ internal fun GameActionsSheet(
     onPin: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(200)
+        runCatching { firstFocus.requestFocus() }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface
@@ -302,7 +327,12 @@ internal fun GameActionsSheet(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(12.dp))
-            GameActionRow(Icons.Filled.PlayArrow, text("Devam Et", "Continue"), onClick = onPlay)
+            GameActionRow(
+                Icons.Filled.PlayArrow,
+                text("Devam Et", "Continue"),
+                onClick = onPlay,
+                focusRequester = firstFocus
+            )
             GameActionRow(Icons.Filled.Refresh, text("Yeniden Başlat", "Restart"), onClick = onRestart)
             GameActionRow(
                 Icons.Filled.Favorite,
@@ -326,14 +356,30 @@ private fun GameActionRow(
     icon: ImageVector,
     label: String,
     destructive: Boolean = false,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null
 ) {
     val color = if (destructive) Color(0xFFFF6B6B) else MaterialTheme.colorScheme.onSurface
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .then(
+                if (focused) Modifier.border(
+                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                    shape
+                ) else Modifier
+            )
+            .background(
+                if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else Color.Transparent
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(horizontal = 8.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -397,13 +443,24 @@ private fun GameGrid(
 
 @Composable
 private fun LoadMoreButton(remaining: Int, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
-        TextButton(onClick = onClick) {
+        TextButton(
+            onClick = onClick,
+            modifier = Modifier
+                .onFocusChanged { focused = it.isFocused }
+                .then(
+                    if (focused) Modifier.border(
+                        BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                        RoundedCornerShape(24.dp)
+                    ) else Modifier
+                )
+        ) {
             Text(text("Daha fazla göster ($remaining oyun)", "Show more ($remaining games)"))
         }
     }
