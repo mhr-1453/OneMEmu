@@ -81,7 +81,7 @@ class QrScannerActivity : ComponentActivity() {
                 .build()
             analysis.setAnalyzer(ContextCompat.getMainExecutor(this)) { image -> decode(image) }
             provider.unbindAll()
-            provider.bindToLifecycle(this, preview, analysis)
+            provider.bindToLifecycle(this@QrScannerActivity, preview, analysis)
         }, ContextCompat.getMainExecutor(this))
     }
 
