@@ -1,0 +1,456 @@
+package com.onememu.app
+
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.opengl.GLSurfaceView
+import android.text.InputType
+import android.text.TextUtils
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.SurfaceHolder
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.Button
+import android.widget.CompoundButton
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.onememu.app.core.OnememuNative
+import com.onememu.app.data.AppLanguage
+import com.onememu.app.data.CheatDatabase
+import com.onememu.app.data.GameLibrary
+import com.onememu.app.data.GamepadSkin
+import com.onememu.app.data.Platform
+import com.onememu.app.data.RetroArchShader
+import com.onememu.app.data.Settings
+import com.onememu.app.data.TvPairingManager
+import com.onememu.app.ui.SettingsActivity
+import com.onememu.app.ui.syncLanguage
+import com.onememu.app.ui.text
+import com.onememu.app.view.EmulatorGLRenderer
+import com.onememu.app.view.TouchControllerView
+import java.io.File
+import java.nio.ByteBuffer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Renders core video onto a SurfaceView (letterboxed, RGBA8888 bitmaps)
+ * and streams core audio through an AudioTrack. Input comes from the
+ * Console-style [TouchControllerView] overlay.
+ */
+class EmulatorActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_ROM_PATH = "rom_path"
+        const val EXTRA_RESTART = "restart_game"
+
+        private val gamepadKeys = mapOf(
+            KeyEvent.KEYCODE_DPAD_UP to (1 shl 4),
+            KeyEvent.KEYCODE_DPAD_DOWN to (1 shl 5),
+            KeyEvent.KEYCODE_DPAD_LEFT to (1 shl 6),
+            KeyEvent.KEYCODE_DPAD_RIGHT to (1 shl 7),
+            KeyEvent.KEYCODE_BUTTON_B to (1 shl 0),
+            KeyEvent.KEYCODE_BUTTON_Y to (1 shl 1),
+            KeyEvent.KEYCODE_BUTTON_SELECT to (1 shl 2),
+            KeyEvent.KEYCODE_BUTTON_START to (1 shl 3),
+            KeyEvent.KEYCODE_BUTTON_A to (1 shl 8),
+            KeyEvent.KEYCODE_BUTTON_X to (1 shl 9),
+            KeyEvent.KEYCODE_BUTTON_L1 to (1 shl 10),
+            KeyEvent.KEYCODE_BUTTON_R1 to (1 shl 11),
+            KeyEvent.KEYCODE_BUTTON_L2 to (1 shl 10),
+            KeyEvent.KEYCODE_BUTTON_R2 to (1 shl 11),
+            KeyEvent.KEYCODE_DPAD_CENTER to (1 shl 8),
+            KeyEvent.KEYCODE_ENTER to (1 shl 3),
+            KeyEvent.KEYCODE_ESCAPE to (1 shl 0)
+        )
+    }
+
+    private lateinit var rootView: FrameLayout
+    private lateinit var surfaceView: GLSurfaceView
+    private lateinit var glRenderer: EmulatorGLRenderer
+    private lateinit var controller: TouchControllerView
+
+    private val renderThread = HandlerThread("OneMEmuRender").also { it.start() }
+    private val renderHandler = Handler(renderThread.looper)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    // ROM + core loading happens off the main thread: retro_load_game can take
+    // seconds on big GBA/SNES ROMs, and blocking the UI thread for >5 s is an
+    // ANR that users report as "the game crashed".
+    private val loadExecutor = Executors.newSingleThreadExecutor()
+    private val startAttempted = AtomicBoolean(false)
+
+    private val bitmapLock = Any()
+    private var bitmap: Bitmap? = null
+    private val frameLock = Any()
+
+    private class FrameTicket(val id: Long) {
+        var cancelled = false
+        var copying = false
+        var acked = false
+    }
+
+    private var activeTicket: FrameTicket? = null
+    private var nativePendingTicket: FrameTicket? = null
+    private var framesEnabled = false
+    private var surfaceReady = false
+
+    @Volatile
+    private var aspectHint = 0.0
+
+    @Volatile
+    private var audioEnabled = true
+
+    @Volatile
+    private var bilinear = false
+
+    @Volatile
+    private var retroShader = RetroArchShader.NONE
+
+    @Volatile
+    private var fastForward = false
+
+    private val audioLock = Any()
+    private var audioTrack: AudioTrack? = null
+    private var audioRate = 0
+
+    private var romPath = ""
+    private var menuPanel: LinearLayout? = null
+    private var firstMenuRow: View? = null
+    private val cheatCodes = mutableListOf<String>()
+    private val cheatEnabled = mutableMapOf<String, Boolean>()
+
+    @Volatile
+    private var running = false
+
+    private var uiLanguage = AppLanguage.EN
+
+    private var touchMask = 0
+    private var physicalMask = 0
+    private var remoteMask = 0
+    private val pressedGamepadKeys = mutableSetOf<Int>()
+
+    @Volatile
+    private var destroyed = false
+
+    private val callbacks = object : OnememuNative.Callbacks {
+
+        override fun onVideoFrame(frame: ByteBuffer, width: Int, height: Int, frameId: Long) {
+            val ticket = FrameTicket(frameId)
+            val accepted = synchronized(frameLock) {
+                if (!framesEnabled || activeTicket != null || nativePendingTicket != null) {
+                    false
+                } else {
+                    activeTicket = ticket
+                    nativePendingTicket = ticket
+                    true
+                }
+            }
+            if (!accepted) {
+                OnememuNative.nativeFrameReleased(frameId)
+                return
+            }
+            val posted = try {
+                renderHandler.post {
+                    try {
+                        drawFrame(frame, width, height, ticket)
+                    } catch (_: Throwable) {
+                        failFrame(ticket)
+                    }
+                }
+            } catch (_: Throwable) {
+                false
+            }
+            if (!posted) failFrame(ticket)
+        }
+
+        override fun onAudio(samples: ByteBuffer, frames: Int) {
+            if (!audioEnabled) return
+            // The track is created/released on other threads; writing to a
+            // released AudioTrack through a stale reference is a native crash.
+            synchronized(audioLock) {
+                val track = audioTrack ?: return
+                try {
+                    samples.rewind()
+                    // Non-blocking: never stall the emulation thread when the
+                    // audio buffer is full; excess samples are dropped instead.
+                    track.write(samples, frames * 4, AudioTrack.WRITE_NON_BLOCKING)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        override fun onAvInfo(fps: Double, sampleRate: Double, aspect: Double, maxWidth: Int, maxHeight: Int) {
+            if (aspect > 0.0) aspectHint = aspect
+            val rate = sampleRate.toInt().coerceAtLeast(8000)
+            synchronized(audioLock) {
+                if (audioTrack == null || audioRate != rate) setupAudioTrack(rate)
+            }
+        }
+
+        override fun onCoreError(message: String) {
+            showFatalError(message)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        syncLanguage(this)
+        uiLanguage = Settings.language(this)
+        romPath = intent.getStringExtra(EXTRA_ROM_PATH) ?: ""
+        if (romPath.isEmpty()) {
+            finish()
+            return
+        }
+        applySettings()
+        buildUi()
+        goImmersive()
+        CrashReportDialog.showStored(this)
+    }
+
+    private fun applySettings() {
+        audioEnabled = Settings.audioEnabled(this)
+        bilinear = Settings.bilinear(this)
+        retroShader = Settings.retroShader(this)
+        if (::glRenderer.isInitialized) {
+            glRenderer.shader = retroShader
+            glRenderer.bilinear = bilinear
+            glRenderer.aspectHint = aspectHint
+            glRenderer.screenRect = if (::controller.isInitialized) controller.currentScreenRect() else null
+        }
+        if (::controller.isInitialized) {
+            controller.hapticsEnabled = Settings.haptics(this)
+            controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
+            applyControllerSkin()
+        }
+    }
+
+    private fun applyControllerSkin() {
+        val skin = Settings.gamepadSkin(this)
+        controller.tvMode = isTvDevice(this)
+        controller.skin = skin
+        controller.visibility = if (skin == GamepadSkin.NONE) View.GONE else View.VISIBLE
+        if (::glRenderer.isInitialized) {
+            glRenderer.screenRect = controller.currentScreenRect()
+        }
+    }
+
+    private fun updateJoypad() {
+        if (running) OnememuNative.nativeSetJoypad(0, touchMask or physicalMask or remoteMask)
+    }
+
+    private fun updatePhysicalMask() {
+        physicalMask = pressedGamepadKeys.fold(0) { mask, key ->
+            mask or (gamepadKeys[key] ?: 0)
+        }
+        updateJoypad()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isTvDevice(this) && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)) {
+            if (event?.repeatCount == 0) toggleMenuPanel()
+            return true
+        }
+        if (menuPanel != null && isTvDevice(this)) {
+            return super.onKeyDown(keyCode, event)
+        }
+        if (gamepadKeys.containsKey(keyCode)) {
+            pressedGamepadKeys.add(keyCode)
+            updatePhysicalMask()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isTvDevice(this) && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)) {
+            return true
+        }
+        if (menuPanel != null && isTvDevice(this)) {
+            return super.onKeyUp(keyCode, event)
+        }
+        if (gamepadKeys.containsKey(keyCode)) {
+            pressedGamepadKeys.remove(keyCode)
+            updatePhysicalMask()
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildUi() {
+        val density = resources.displayMetrics.density
+
+        rootView = FrameLayout(this).apply {
+            keepScreenOn = true
+            setBackgroundColor(Color.BLACK)
+        }
+
+        surfaceView = GLSurfaceView(this).apply {
+            setEGLContextClientVersion(2)
+            preserveEGLContextOnPause = true
+            glRenderer = EmulatorGLRenderer(
+                onFrameUploaded = { frameId ->
+                    synchronized(frameLock) {
+                        if (activeTicket?.id == frameId) activeTicket = null
+                    }
+                },
+                onError = { message -> mainHandler.post { toast(message) } }
+            )
+            setRenderer(glRenderer)
+            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        }
+        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                synchronized(frameLock) {
+                    surfaceReady = true
+                    framesEnabled = !destroyed
+                }
+                if (!running && startAttempted.compareAndSet(false, true)) {
+                    startEmulation()
+                }
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                goImmersive()
+            }
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                synchronized(frameLock) {
+                    surfaceReady = false
+                }
+                renderHandler.removeCallbacksAndMessages(null)
+                resetFrames()
+            }
+        })
+
+        controller = TouchControllerView(this)
+        controller.hapticsEnabled = Settings.haptics(this)
+        controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
+        applyControllerSkin()
+        controller.onMaskChange = { mask ->
+            touchMask = mask
+            updateJoypad()
+        }
+        TvPairingManager.maskListener = { mask ->
+            runOnUiThread {
+                remoteMask = mask
+                updateJoypad()
+            }
+        }
+
+        val menuButton = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_more)
+            background = null
+            setColorFilter(Color.WHITE)
+            contentDescription = text("Menü", "Menu")
+            val size = (26 * density).toInt()
+            layoutParams = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END)
+                .apply { setMargins((12 * density).toInt(), (12 * density).toInt(), 0, 0) }
+            setOnClickListener { toggleMenuPanel() }
+        }
+
+        rootView.addView(
+            surfaceView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        rootView.addView(
+            controller,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        rootView.addView(menuButton)
+        setContentView(rootView)
+    }
+
+    private fun startEmulation() {
+        loadExecutor.execute {
+            try {
+                startEmulationUnsafe()
+            } catch (t: Throwable) {
+                showFatalError(text("Emülatör başlatılamadı: ${t.message ?: t.javaClass.simpleName}", "Emulator could not be started: ${t.message ?: t.javaClass.simpleName}"))
+            }
+            // If the activity died while loading, do not leave a loaded core
+            // with a running emulation loop behind.
+            if (destroyed && running) {
+                OnememuNative.nativeStopGame()
+            }
+        }
+    }
+
+    private fun startEmulationUnsafe() {
+        val corePath = coreFor(romPath)
+        if (corePath == null) {
+            showFatalError(
+                text("Desteklenmeyen dosya türü: .${romPath.substringAfterLast('.', "?")}\n", "Unsupported file type: .${romPath.substringAfterLast('.', "?")}\n") +
+                    text("Desteklenenler: .nes .fds .unf .unif .sfc .smc .gb .gbc .gba", "Supported: .nes .fds .unf .unif .sfc .smc .gb .gbc .gba")
+            )
+            return
+        }
+        val rom = File(romPath)
+        if (!rom.exists() || rom.length() == 0L) {
+            showFatalError(text("ROM dosyası bulunamadı: ${rom.name}", "ROM file not found: ${rom.name}"))
+            return
+        }
+        val systemDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }
+        val saveDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }
+
+        val data = try {
+            rom.readBytes()
+        } catch (e: Exception) {
+            showFatalError(text("ROM okunamadı: ${e.message ?: "bilinmeyen hata"}", "ROM could not be read: ${e.message ?: "unknown error"}"))
+            return
+        }
+
+        if (!OnememuNative.nativeLoadGame(
+                corePath, romPath, data, systemDir.absolutePath, saveDir.absolutePath
+            )
+        ) {
+            showFatalError(
+                text("Çekirdek yüklenemedi: ${File(corePath).name}\n", "Core could not be loaded: ${File(corePath).name}\n") +
+                    (OnememuNative.nativeLastError() ?: text("Bilinmeyen hata", "Unknown error"))
+            )
+            return
+        }
+        if (destroyed) {
+            OnememuNative.nativeStopGame()
+            return
+        }
+
+        cheatCodes.clear()
+        cheatEnabl
