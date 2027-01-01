@@ -1,0 +1,217 @@
+        if (!OnememuNative.nativeCheatSet(index, enabled, code)) return false
+        if (isNew) cheatCodes.add(code)
+        cheatEnabled[code] = enabled
+        rowUpdaters[code]?.toList()?.forEach { it() }
+        toast(if (enabled) text("Hile açıldı", "Cheat enabled") else text("Hile kapatıldı", "Cheat disabled"))
+        return true
+    }
+
+    private fun createCheatRow(
+        description: String,
+        code: String,
+        enabled: Boolean,
+        density: Float,
+        rowUpdaters: MutableMap<String, MutableList<() -> Unit>>,
+        onToggle: (Boolean) -> Boolean
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                (14 * density).toInt(),
+                (12 * density).toInt(),
+                (14 * density).toInt(),
+                (12 * density).toInt()
+            )
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(36, 39, 46))
+                cornerRadius = 20 * density
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (8 * density).toInt() }
+        }
+        var currentEnabled = enabled
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(
+            TextView(this).apply {
+                text = description
+                setTextColor(Color.WHITE)
+                textSize = 18f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        val stateText = TextView(this).apply {
+            setPadding((8 * density).toInt(), 0, (8 * density).toInt(), 0)
+            textSize = 14f
+        }
+        fun updateState() {
+            stateText.text = if (currentEnabled) text("AÇIK", "ON") else text("KAPALI", "OFF")
+            stateText.setTextColor(
+                if (currentEnabled) Color.rgb(191, 247, 54) else Color.LTGRAY
+            )
+        }
+        updateState()
+        val toggle = Switch(this).apply { isChecked = currentEnabled }
+        lateinit var listener: CompoundButton.OnCheckedChangeListener
+        listener = CompoundButton.OnCheckedChangeListener { _, isChecked ->
+            if (onToggle(isChecked)) {
+                currentEnabled = isChecked
+                updateState()
+            } else {
+                toggle.setOnCheckedChangeListener(null)
+                toggle.isChecked = currentEnabled
+                toggle.setOnCheckedChangeListener(listener)
+            }
+        }
+        toggle.setOnCheckedChangeListener(listener)
+        rowUpdaters.getOrPut(code) { mutableListOf() }.add {
+            val newEnabled = cheatEnabled[code] ?: false
+            if (currentEnabled != newEnabled) {
+                currentEnabled = newEnabled
+                toggle.setOnCheckedChangeListener(null)
+                toggle.isChecked = newEnabled
+                toggle.setOnCheckedChangeListener(listener)
+                updateState()
+            }
+        }
+        header.addView(stateText)
+        header.addView(toggle)
+        row.addView(header)
+        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
+        makeRowFocusable(row, Color.rgb(36, 39, 46), 20f)
+        return row
+    }
+
+    private fun saveSram() {
+        val bytes = OnememuNative.nativeSaveSram() ?: return
+        try {
+            val dir = File(getExternalFilesDir(null), "saves")
+            File(dir, File(romPath).nameWithoutExtension + ".srm").writeBytes(bytes)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showFatalError(message: String) {
+        val code = CrashReport.code(message)
+        mainHandler.post {
+            if (isFinishing || isDestroyed) return@post
+            showErrorDialog(text("Hata", "Error"), message, code, true)
+        }
+    }
+
+    private fun showErrorDialog(title: String, message: String, code: String, finishOnClose: Boolean) {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(text("$message\n\nHata kodu: $code", "$message\n\nError code: $code"))
+            .setCancelable(false)
+            .setPositiveButton(text("Kopyala", "Copy")) { _, _ ->
+                val clipboard = getSystemService(ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(
+                    ClipData.newPlainText(
+                        text("OneMEmu hata raporu", "OneMEmu error report"),
+                        text("Hata kodu: $code\n$message", "Error code: $code\n$message")
+                    )
+                )
+                toast(text("Hata raporu kopyalandı", "Error report copied"))
+            }
+            .setNegativeButton(text("Kapat", "Close")) { _, _ ->
+                if (finishOnClose) finish()
+            }
+            .create()
+        styleDialog(dialog)
+        dialog.show()
+    }
+
+    private fun goImmersive() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+        insetsController.hide(WindowInsetsCompat.Type.systemBars())
+        insetsController.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (::rootView.isInitialized) hideMenuPanel()
+        if (::surfaceView.isInitialized) surfaceView.onPause()
+        if (running) {
+            OnememuNative.nativeSetPaused(true)
+            resetFrames()
+            saveSram()
+            synchronized(audioLock) {
+                try {
+                    audioTrack?.pause()
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val language = Settings.language(this)
+        if (language != uiLanguage) {
+            uiLanguage = language
+            syncLanguage(this)
+            recreate()
+            return
+        }
+        if (::surfaceView.isInitialized) surfaceView.onResume()
+        applySettings()
+        synchronized(frameLock) {
+            framesEnabled = surfaceReady && !destroyed
+        }
+        OnememuNative.nativeSetPaused(false)
+        updateJoypad()
+        if (running) {
+            synchronized(audioLock) {
+                if (audioEnabled) {
+                    if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
+                    try {
+                        audioTrack?.play()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            goImmersive()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::controller.isInitialized) {
+            controller.tvMode = isTvDevice(this)
+            if (::glRenderer.isInitialized) {
+                glRenderer.screenRect = controller.currentScreenRect()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        destroyed = true
+        TvPairingManager.maskListener = null
+        resetFrames()
+        if (::surfaceView.isInitialized) surfaceView.onPause()
+        if (running) {
+            OnememuNative.nativeStopGame()
+        }
+        renderThread.quitSafely()
+        synchronized(audioLock) {
+            try {
+                audioTrack?.release()
+            } catch (_: Exception) {
+            }
+            audioTrack = null
+        }
+        loadExecutor.shutdownNow()
+        super.onDestroy()
+    }
+}
