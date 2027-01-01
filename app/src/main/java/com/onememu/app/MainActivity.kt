@@ -7,7 +7,6 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,9 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -79,10 +76,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -161,30 +161,6 @@ class MainActivity : ComponentActivity() {
         finish()
     }
 
-    private fun moveTab(direction: Int) {
-        val tabs = listOf(Tab.Home, Tab.Favorites, Tab.Systems)
-        val index = tabs.indexOf(currentTab)
-        currentTab = if (index < 0) {
-            tabs[0]
-        } else {
-            tabs[(index + direction + tabs.size) % tabs.size]
-        }
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!isTvDevice(this) && event.action == KeyEvent.ACTION_DOWN) {
-            val direction = when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> -1
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> 1
-                else -> 0
-            }
-            if (direction != 0) {
-                if (event.repeatCount == 0) moveTab(direction)
-                return true
-            }
-        }
-        return super.dispatchKeyEvent(event)
-    }
 }
 
 internal fun pinGame(context: Context, game: GameEntry) {
@@ -398,8 +374,6 @@ private fun MainTabsScreen(
     }
 
     Scaffold(
-        modifier = Modifier.safeDrawingPadding(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (switchMode) {
@@ -408,16 +382,10 @@ private fun MainTabsScreen(
                     onSelect = selectTab,
                     onSettings = openSettings
                 )
-            } else if (!landscape) {
-                RetroBottomBar(
-                    tab = tab,
-                    onSelect = selectTab,
-                    onSettings = openSettings
-                )
             }
         },
         floatingActionButton = {
-            if (!switchMode) {
+            if (!switchMode && landscape) {
                 ExtendedFloatingActionButton(
                     onClick = requestAddGame,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -459,6 +427,28 @@ private fun MainTabsScreen(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     tabContent()
+                }
+                if (!switchMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        ExtendedFloatingActionButton(
+                            onClick = requestAddGame,
+                            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                            text = { Text(text("Oyun ekle", "Add game")) },
+                            shape = RoundedCornerShape(24.dp),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                    RetroBottomBar(
+                        tab = tab,
+                        onSelect = selectTab,
+                        onSettings = openSettings
+                    )
                 }
             }
         }
@@ -549,7 +539,7 @@ private fun HomeTab(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 144.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -891,7 +881,7 @@ private fun GameGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 144.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -960,14 +950,28 @@ private fun GameCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    var focused by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .focusable()
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { event ->
+                val openActions = event.keyCode == KeyEvent.KEYCODE_MENU ||
+                    (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && event.nativeKeyEvent.repeatCount > 0)
+                if (event.type == KeyEventType.KeyDown && openActions) {
+                    onLongClick()
+                    true
+                } else {
+                    false
+                }
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+        border = BorderStroke(
+            if (focused) 2.dp else 1.dp,
+            if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.06f)
+        )
     ) {
         Column {
             GamePoster(game, Modifier.fillMaxWidth().height(170.dp))
@@ -1028,14 +1032,28 @@ private fun GamePoster(game: GameEntry, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentCard(game: GameEntry, onClick: () -> Unit, onLongClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier
             .width(144.dp)
-            .focusable()
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { event ->
+                val openActions = event.keyCode == KeyEvent.KEYCODE_MENU ||
+                    (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && event.nativeKeyEvent.repeatCount > 0)
+                if (event.type == KeyEventType.KeyDown && openActions) {
+                    onLongClick()
+                    true
+                } else {
+                    false
+                }
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+        border = BorderStroke(
+            if (focused) 2.dp else 1.dp,
+            if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.06f)
+        )
     ) {
         Column {
             GamePoster(game, Modifier.fillMaxWidth().height(130.dp))

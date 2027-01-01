@@ -751,6 +751,27 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
+    private fun makeRowFocusable(row: LinearLayout, baseColor: Int, radiusDp: Float) {
+        val density = resources.displayMetrics.density
+        row.isFocusable = true
+        row.isFocusableInTouchMode = true
+        fun updateBackground(focused: Boolean) {
+            row.background = GradientDrawable().apply {
+                setColor(if (focused) Color.rgb(70, 75, 85) else baseColor)
+                cornerRadius = radiusDp * density
+            }
+        }
+        updateBackground(false)
+        row.setOnFocusChangeListener { _, hasFocus -> updateBackground(hasFocus) }
+    }
+
+    private fun makeTextFocusable(view: TextView) {
+        view.isFocusable = true
+        view.setOnFocusChangeListener { _, hasFocus ->
+            view.setBackgroundColor(if (hasFocus) Color.rgb(70, 75, 85) else Color.TRANSPARENT)
+        }
+    }
+
     private fun addMenuItem(
         parent: LinearLayout,
         iconRes: Int,
@@ -762,8 +783,7 @@ class EmulatorActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, (14 * density).toInt(), 0, (14 * density).toInt())
-            isFocusable = true
-            isFocusableInTouchMode = true
+            makeRowFocusable(this, Color.rgb(36, 39, 46), 16f)
             if (firstMenuRow == null) firstMenuRow = this
         }
         row.addView(
@@ -799,8 +819,7 @@ class EmulatorActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, (14 * density).toInt(), 0, (14 * density).toInt())
-            isFocusable = true
-            isFocusableInTouchMode = true
+            makeRowFocusable(this, Color.rgb(36, 39, 46), 16f)
             if (firstMenuRow == null) firstMenuRow = this
         }
         row.addView(
@@ -1000,6 +1019,7 @@ class EmulatorActivity : AppCompatActivity() {
                 if (save) saveState(slot) else loadState(slot)
                 dialog.dismiss()
             }
+            makeRowFocusable(row, Color.rgb(36, 39, 46), 16f)
             rows.addView(row)
         }
         dialog.show()
@@ -1121,6 +1141,7 @@ class EmulatorActivity : AppCompatActivity() {
                 textSize = 15f
                 setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
                 setOnClickListener { scanAllGames(status) }
+                makeTextFocusable(this)
             }
         )
         val list = LinearLayout(this).apply {
@@ -1417,6 +1438,7 @@ class EmulatorActivity : AppCompatActivity() {
         header.addView(toggle)
         row.addView(header)
         row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
+        makeRowFocusable(row, Color.rgb(36, 39, 46), 20f)
         return row
     }
 

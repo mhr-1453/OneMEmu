@@ -57,10 +57,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -258,7 +263,7 @@ private fun RetroHomeSections(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (recents.isNotEmpty()) {
@@ -355,15 +360,29 @@ private fun RetroGameCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier.width(132.dp).height(176.dp)
 ) {
+    var focused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                BorderStroke(
+                    if (focused) 2.dp else 1.dp,
+                    if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.06f)
+                ),
                 RoundedCornerShape(12.dp)
             )
-            .focusable()
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { event ->
+                val openActions = event.keyCode == KeyEvent.KEYCODE_MENU ||
+                    (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && event.nativeKeyEvent.repeatCount > 0)
+                if (event.type == KeyEventType.KeyDown && openActions) {
+                    onLongClick()
+                    true
+                } else {
+                    false
+                }
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         RetroPoster(game, Modifier.fillMaxWidth().height(128.dp))
@@ -417,6 +436,7 @@ private fun RetroPoster(game: GameEntry, modifier: Modifier = Modifier) {
 
 @Composable
 private fun RetroSeeAllCard(count: Int, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .width(132.dp)
@@ -424,10 +444,13 @@ private fun RetroSeeAllCard(count: Int, onClick: () -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                BorderStroke(
+                    if (focused) 2.dp else 1.dp,
+                    if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.06f)
+                ),
                 RoundedCornerShape(12.dp)
             )
-            .focusable()
+            .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -479,7 +502,7 @@ private fun RetroSearchResults(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 132.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -527,6 +550,11 @@ internal fun RetroBottomBar(
     onSelect: (Tab) -> Unit,
     onSettings: () -> Unit
 ) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(tab) {
+        runCatching { focusRequester.requestFocus() }
+    }
+    val focusEntry = if (tab == Tab.Home || tab == Tab.Favorites || tab == Tab.Systems) tab else Tab.Home
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -550,7 +578,8 @@ internal fun RetroBottomBar(
                     icon = entry.icon,
                     label = text(entry.trLabel, entry.enLabel),
                     selected = tab == entry,
-                    onClick = { onSelect(entry) }
+                    onClick = { onSelect(entry) },
+                    focusRequester = if (entry == focusEntry) focusRequester else null
                 )
             }
             RetroNavIcon(
@@ -569,6 +598,11 @@ internal fun RetroNavigationRail(
     onSelect: (Tab) -> Unit,
     onSettings: () -> Unit
 ) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(tab) {
+        runCatching { focusRequester.requestFocus() }
+    }
+    val focusEntry = if (tab == Tab.Home || tab == Tab.Favorites || tab == Tab.Systems) tab else Tab.Home
     Column(
         modifier = Modifier
             .width(64.dp)
@@ -587,7 +621,8 @@ internal fun RetroNavigationRail(
                 icon = entry.icon,
                 label = text(entry.trLabel, entry.enLabel),
                 selected = tab == entry,
-                onClick = { onSelect(entry) }
+                onClick = { onSelect(entry) },
+                focusRequester = if (entry == focusEntry) focusRequester else null
             )
         }
         RetroNavIcon(
@@ -604,28 +639,31 @@ private fun RetroNavIcon(
     icon: ImageVector,
     label: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null
 ) {
+    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(shape)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .background(
                 if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                 else Color.Transparent
             )
             .then(
-                if (selected) {
+                if (focused || selected) {
                     Modifier.border(
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        BorderStroke(if (focused) 2.dp else 1.dp, MaterialTheme.colorScheme.primary),
                         shape
                     )
                 } else {
                     Modifier
                 }
             )
-            .focusable()
+            .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

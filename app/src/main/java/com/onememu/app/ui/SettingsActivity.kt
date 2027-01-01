@@ -12,7 +12,6 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
-import android.view.KeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
@@ -21,6 +20,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +61,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +70,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -136,26 +139,6 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    private fun moveSection(direction: Int) {
-        val sections = SettingsSection.entries
-        val index = sections.indexOf(currentSection).coerceAtLeast(0)
-        currentSection = sections[(index + direction + sections.size) % sections.size]
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!isTvDevice(this) && event.action == KeyEvent.ACTION_DOWN) {
-            val direction = when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> -1
-                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> 1
-                else -> 0
-            }
-            if (direction != 0) {
-                if (event.repeatCount == 0) moveSection(direction)
-                return true
-            }
-        }
-        return super.dispatchKeyEvent(event)
-    }
 }
 
 private enum class SettingsSection(val trLabel: String, val enLabel: String, val icon: ImageVector) {
@@ -220,6 +203,10 @@ private fun SettingsNavigation(
     vertical: Boolean,
     modifier: Modifier
 ) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(selected) {
+        runCatching { focusRequester.requestFocus() }
+    }
     if (vertical) {
         Column(
             modifier = modifier,
@@ -230,7 +217,8 @@ private fun SettingsNavigation(
                     section = section,
                     selected = selected == section,
                     onClick = { onSelect(section) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    focusRequester = if (section == SettingsSection.entries.first()) focusRequester else null
                 )
             }
         }
@@ -244,7 +232,8 @@ private fun SettingsNavigation(
                     section = section,
                     selected = selected == section,
                     onClick = { onSelect(section) },
-                    modifier = Modifier.width(150.dp)
+                    modifier = Modifier.width(150.dp),
+                    focusRequester = if (section == SettingsSection.entries.first()) focusRequester else null
                 )
             }
         }
@@ -256,19 +245,24 @@ private fun SettingsNavItem(
     section: SettingsSection,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    focusRequester: FocusRequester? = null
 ) {
+    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     Card(
-        modifier = modifier.focusable().clickable(onClick = onClick),
+        modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.surface
         ),
         border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary
+            if (focused) 2.dp else 1.dp,
+            if (focused || selected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
@@ -738,11 +732,23 @@ private fun SettingsChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var focused by remember { mutableStateOf(false) }
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
-        modifier = modifier.focusable(),
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .then(
+                if (focused) {
+                    Modifier.border(
+                        BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                        RoundedCornerShape(14.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = RoundedCornerShape(14.dp),
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -758,6 +764,7 @@ private fun SwitchRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit
 ) {
+    var focused by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -777,7 +784,18 @@ private fun SwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            modifier = Modifier.focusable()
+            modifier = Modifier
+                .onFocusChanged { focused = it.isFocused }
+                .then(
+                    if (focused) {
+                        Modifier.border(
+                            BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                            RoundedCornerShape(14.dp)
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
         )
     }
 }
