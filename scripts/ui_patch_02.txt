@@ -1,425 +1,212 @@
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (8 * density).toInt() }
-            makeRowFocusable(this, Color.rgb(24, 27, 35), 18f)
-            if (firstMenuRow == null) firstMenuRow = this
+        val rom = File(romPath)
+        if (!rom.exists() || rom.length() == 0L) {
+            showFatalError(text("ROM dosyası bulunamadı: ${rom.name}", "ROM file not found: ${rom.name}"))
+            return
         }
-        val iconBox = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                (44 * density).toInt(),
-                (44 * density).toInt()
-            ).apply { marginEnd = (14 * density).toInt() }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.rgb(34, 38, 49))
-                setStroke((1 * density).toInt().coerceAtLeast(1), Color.rgb(52, 56, 70))
-            }
-        }
-        iconBox.addView(
-            ImageView(this).apply {
-                setImageResource(iconRes)
-                setColorFilter(Color.rgb(205, 212, 232))
-                layoutParams = FrameLayout.LayoutParams(
-                    (24 * density).toInt(),
-                    (24 * density).toInt(),
-                    Gravity.CENTER
-                )
-            }
-        )
-        row.addView(iconBox)
-        row.addView(
-            TextView(this).apply {
-                text = title
-                setTextColor(Color.rgb(243, 245, 251))
-                textSize = 16f
-                setTypeface(typeface, Typeface.NORMAL)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        row.addView(
-            TextView(this).apply {
-                text = "\u203a"
-                setTextColor(Color.rgb(118, 126, 148))
-                textSize = 20f
-                setPadding((8 * density).toInt(), 0, 0, 0)
-            }
-        )
-        row.setOnClickListener { onClick() }
-        parent.addView(row)
-    }
+        val systemDir = File(getExternalFilesDir(null), "system").apply { mkdirs() }
+        val saveDir = File(getExternalFilesDir(null), "saves").apply { mkdirs() }
 
-    private fun addMenuToggle(
-        parent: LinearLayout,
-        iconRes: Int,
-        title: String,
-        checked: Boolean,
-        onChanged: (Boolean) -> Unit
-    ) {
-        val density = resources.displayMetrics.density
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = (64 * density).toInt()
-            setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (8 * density).toInt() }
-            makeRowFocusable(this, Color.rgb(24, 27, 35), 18f)
-            if (firstMenuRow == null) firstMenuRow = this
+        val data = try {
+            rom.readBytes()
+        } catch (e: Exception) {
+            showFatalError(text("ROM okunamadı: ${e.message ?: "bilinmeyen hata"}", "ROM could not be read: ${e.message ?: "unknown error"}"))
+            return
         }
-        val iconBox = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                (44 * density).toInt(),
-                (44 * density).toInt()
-            ).apply { marginEnd = (14 * density).toInt() }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.rgb(34, 38, 49))
-                setStroke((1 * density).toInt().coerceAtLeast(1), Color.rgb(52, 56, 70))
-            }
-        }
-        iconBox.addView(
-            ImageView(this).apply {
-                setImageResource(iconRes)
-                setColorFilter(Color.rgb(205, 212, 232))
-                layoutParams = FrameLayout.LayoutParams(
-                    (24 * density).toInt(),
-                    (24 * density).toInt(),
-                    Gravity.CENTER
-                )
-            }
-        )
-        row.addView(iconBox)
-        row.addView(
-            TextView(this).apply {
-                text = title
-                setTextColor(Color.rgb(243, 245, 251))
-                textSize = 16f
-                setTypeface(typeface, Typeface.NORMAL)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-        )
-        val toggle = Switch(this).apply {
-            isChecked = checked
-            isFocusable = false
-            thumbTintList = ColorStateList(
-                arrayOf(
-                    intArrayOf(android.R.attr.state_checked),
-                    intArrayOf()
-                ),
-                intArrayOf(Color.rgb(16, 18, 24), Color.rgb(232, 235, 242))
+
+        if (!OnememuNative.nativeLoadGame(
+                corePath, romPath, data, systemDir.absolutePath, saveDir.absolutePath
             )
-            trackTintList = ColorStateList(
-                arrayOf(
-                    intArrayOf(android.R.attr.state_checked),
-                    intArrayOf()
-                ),
-                intArrayOf(Color.rgb(191, 247, 54), Color.rgb(64, 68, 82))
+        ) {
+            showFatalError(
+                text("Çekirdek yüklenemedi: ${File(corePath).name}\n", "Core could not be loaded: ${File(corePath).name}\n") +
+                    (OnememuNative.nativeLastError() ?: text("Bilinmeyen hata", "Unknown error"))
             )
-            setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
+            return
         }
-        row.addView(toggle)
-        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
-        parent.addView(row)
-    }
-
-    private fun setAudioMuted(muted: Boolean) {
-        audioEnabled = !muted
-        Settings.setAudioEnabled(this, audioEnabled)
-        synchronized(audioLock) {
-            if (audioEnabled && menuPanel == null) {
-                if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
-                try {
-                    audioTrack?.play()
-                } catch (_: Exception) {
-                }
-            } else {
-                try {
-                    audioTrack?.pause()
-                } catch (_: Exception) {
-                }
-            }
-        }
-        toast(if (muted) text("Ses kapatıldı", "Audio muted") else text("Ses açıldı", "Audio unmuted"))
-    }
-
-    private fun styleDialog(dialog: AlertDialog, cornerRadiusDp: Float = 28f) {
-        val density = resources.displayMetrics.density
-        dialog.window?.setBackgroundDrawable(
-            GradientDrawable().apply {
-                setColor(Color.rgb(25, 27, 32))
-                cornerRadius = cornerRadiusDp * density
-            }
-        )
-    }
-
-    private fun roundedButtonBackground(color: Int, density: Float): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = 20 * density
+        if (destroyed) {
+            OnememuNative.nativeStopGame()
+            return
         }
 
-    private fun showStateSlots(save: Boolean) {
-        val density = resources.displayMetrics.density
-        val displayedBitmaps = mutableListOf<Bitmap>()
-        val displayedImages = mutableListOf<ImageView>()
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(
-                (24 * density).toInt(),
-                (24 * density).toInt(),
-                (24 * density).toInt(),
-                (24 * density).toInt()
-            )
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(25, 27, 32))
-                cornerRadius = 28 * density
-            }
-        }
-        container.addView(
-            TextView(this).apply {
-                text = if (save) text("Kaydet", "Save") else text("Yükle", "Load")
-                setTextColor(Color.WHITE)
-                textSize = 24f
-                setPadding(0, 0, 0, (20 * density).toInt())
-            }
-        )
-        val rows = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val scrollHeight = (resources.displayMetrics.heightPixels * 0.40f).toInt()
-            .coerceAtLeast((160 * density).toInt())
-        container.addView(
-            ScrollView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    scrollHeight
-                )
-                addView(rows)
-            }
-        )
-        val dialog = AlertDialog.Builder(this)
-            .setView(container)
-            .setNegativeButton(text("Kapat", "Close"), null)
-            .create()
-        styleDialog(dialog)
-        dialog.setOnDismissListener {
-            displayedImages.forEach { it.setImageBitmap(null) }
-            displayedBitmaps.forEach { bitmap ->
-                if (!bitmap.isRecycled) bitmap.recycle()
-            }
-            displayedBitmaps.clear()
-            displayedImages.clear()
-        }
-        (1..4).forEach { slot ->
-            val file = stateFile(slot)
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(
-                    (12 * density).toInt(),
-                    (10 * density).toInt(),
-                    (12 * density).toInt(),
-                    (10 * density).toInt()
-                )
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(36, 39, 46))
-                    cornerRadius = 16 * density
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (8 * density).toInt() }
-            }
-            val image = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    (120 * density).toInt(),
-                    (90 * density).toInt()
-                )
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(24, 26, 31))
-                    cornerRadius = 12 * density
-                }
-                val thumbnail = thumbnailFile(slot)
-                val decoded = if (thumbnail.exists()) {
-                    BitmapFactory.decodeFile(thumbnail.absolutePath)
-                } else {
-                    null
-                }
-                val displayBitmap = decoded ?: currentThumbnail()
-                if (displayBitmap != null) {
-                    displayedBitmaps.add(displayBitmap)
-                    setImageBitmap(displayBitmap)
-                } else {
-                    setImageResource(android.R.drawable.ic_menu_gallery)
-                    setColorFilter(Color.DKGRAY)
-                }
-            }
-            val texts = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    1f
-                )
-                setPadding((16 * density).toInt(), 0, 0, 0)
-            }
-            texts.addView(
-                TextView(this).apply {
-                    text = text("Durum $slot", "Slot $slot")
-                    setTextColor(Color.WHITE)
-                    textSize = 18f
-                }
-            )
-            texts.addView(
-                TextView(this).apply {
-                    text = if (file.exists()) {
-                        SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
-                            .format(Date(file.lastModified()))
-                    } else {
-                        text("Boş", "Empty")
-                    }
-                    setTextColor(Color.LTGRAY)
-                    textSize = 14f
-                    setPadding(0, (4 * density).toInt(), 0, 0)
-                }
-            )
-            displayedImages.add(image)
-            row.addView(image)
-            row.addView(texts)
-            row.setOnClickListener {
-                if (save) saveState(slot) else loadState(slot)
-                dialog.dismiss()
-            }
-            makeRowFocusable(row, Color.rgb(36, 39, 46), 16f)
-            rows.addView(row)
-        }
-        dialog.show()
-        if (isTvDevice(this)) {
-            rows.post { rows.getChildAt(0)?.requestFocus() }
-        }
-    }
+        cheatCodes.clear()
+        cheatEnabled.clear()
+        OnememuNative.nativeCheatReset()
 
-    private fun thumbnailFile(slot: Int): File {
-        val dir = File(getExternalFilesDir(null), "states").apply { mkdirs() }
-        return File(dir, File(romPath).nameWithoutExtension + ".state$slot.jpg")
-    }
+        val restart = intent.getBooleanExtra(EXTRA_RESTART, false)
+        if (restart) OnememuNative.nativeReset()
 
-    private fun currentThumbnail(): Bitmap? {
-        val source = synchronized(bitmapLock) {
-            bitmap?.let { Bitmap.createBitmap(it) }
-        } ?: return null
-        val density = resources.displayMetrics.density
-        val width = (120 * density).toInt().coerceAtLeast(160)
-        val height = (90 * density).toInt().coerceAtLeast(120)
-        return try {
-            Bitmap.createScaledBitmap(source, width, height, true).also { thumbnail ->
-                if (thumbnail !== source) source.recycle()
-            }
-        } catch (_: Exception) {
-            source.recycle()
-            null
-        }
-    }
-
-    private fun saveStateThumbnail(slot: Int) {
-        try {
-            val source = synchronized(bitmapLock) {
-                bitmap?.let { Bitmap.createBitmap(it) }
-            } ?: return
+        val srm = File(saveDir, rom.nameWithoutExtension + ".srm")
+        if (!restart && srm.exists()) {
             try {
-                val density = resources.displayMetrics.density
-                val width = (120 * density).toInt().coerceAtLeast(160)
-                val height = (90 * density).toInt().coerceAtLeast(120)
-                val thumbnail = Bitmap.createScaledBitmap(source, width, height, true)
-                thumbnailFile(slot).outputStream().use { output ->
-                    thumbnail.compress(Bitmap.CompressFormat.JPEG, 80, output)
-                }
-                if (thumbnail !== source) thumbnail.recycle()
-            } finally {
-                source.recycle()
+                OnememuNative.nativeLoadSram(srm.readBytes())
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
+
+        OnememuNative.nativeSetFrameSkip(Settings.frameSkip(this))
+        OnememuNative.nativeSetFastForward(false)
+        fastForward = false
+
+        if (!OnememuNative.nativeStartGame(callbacks)) {
+            showFatalError(
+                text("Emülasyon başlatılamadı\n", "Emulation could not be started\n") +
+                    (OnememuNative.nativeLastError() ?: text("Bilinmeyen hata", "Unknown error"))
+            )
+            return
+        }
+        running = true
+        GameLibrary.markPlayed(this, romPath)
     }
 
-    private fun stateFile(slot: Int = 1): File {
-        val dir = File(getExternalFilesDir(null), "states").apply { mkdirs() }
-        return File(dir, File(romPath).nameWithoutExtension + ".state$slot")
+    /** Maps ROM extension to the bundled libretro core in nativeLibraryDir. */
+    private fun coreFor(path: String): String? {
+        val ext = path.substringAfterLast('.', "").lowercase()
+        val core = when (ext) {
+            "nes", "fds", "unf", "unif" -> "nestopia"
+            "sfc", "smc" -> "snes9x"
+            "gb", "gbc" -> "gambatte"
+            "gba" -> "mgba"
+            else -> return null
+        }
+        // Cores are packaged by scripts/fetch-cores.sh as lib<core>_libretro.so.
+        val file = File(applicationInfo.nativeLibraryDir, "lib${core}_libretro.so")
+        return if (file.exists()) file.absolutePath else null
     }
 
-    private fun saveState(slot: Int = 1) {
-        val bytes = OnememuNative.nativeSerializeState()
-        if (bytes == null) {
-            toast(text("Durum kaydedilemedi", "Could not save state"))
+    private fun releaseNativeFrame(ticket: FrameTicket) {
+        val release = synchronized(frameLock) {
+            if (nativePendingTicket === ticket && !ticket.acked) {
+                ticket.acked = true
+                nativePendingTicket = null
+                true
+            } else {
+                false
+            }
+        }
+        if (release) OnememuNative.nativeFrameReleased(ticket.id)
+    }
+
+    private fun failFrame(ticket: FrameTicket) {
+        synchronized(frameLock) {
+            ticket.cancelled = true
+            if (activeTicket === ticket) activeTicket = null
+        }
+        releaseNativeFrame(ticket)
+    }
+
+    private fun resetFrames() {
+        var release: FrameTicket? = null
+        synchronized(frameLock) {
+            framesEnabled = false
+            activeTicket?.cancelled = true
+            activeTicket = null
+            val pending = nativePendingTicket
+            pending?.cancelled = true
+            if (pending != null) {
+                if (pending.acked) {
+                    nativePendingTicket = null
+                } else if (!pending.copying) {
+                    pending.acked = true
+                    nativePendingTicket = null
+                    release = pending
+                }
+            }
+        }
+        release?.let { OnememuNative.nativeFrameReleased(it.id) }
+    }
+
+    private fun drawFrame(frame: ByteBuffer, width: Int, height: Int, ticket: FrameTicket) {
+        val shouldCopy = synchronized(frameLock) {
+            if (ticket.cancelled || ticket.acked) {
+                false
+            } else {
+                ticket.copying = true
+                true
+            }
+        }
+        if (!shouldCopy) {
+            failFrame(ticket)
+            return
+        }
+        if (width <= 0 || height <= 0) {
+            failFrame(ticket)
             return
         }
         try {
-            stateFile(slot).writeBytes(bytes)
-            saveStateThumbnail(slot)
-            toast(text("Durum $slot kaydedildi", "Slot $slot saved"))
-        } catch (_: Exception) {
-            toast(text("Durum kaydedilemedi", "Could not save state"))
+            val bmp: Bitmap
+            synchronized(bitmapLock) {
+                val old = bitmap
+                bmp = if (old == null || old.width != width || old.height != height) {
+                    Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                        bitmap = it
+                    }
+                } else {
+                    old
+                }
+            }
+            frame.rewind()
+            bmp.copyPixelsFromBuffer(frame)
+            releaseNativeFrame(ticket)
+            val shouldRender = synchronized(frameLock) {
+                !ticket.cancelled && activeTicket === ticket
+            }
+            if (shouldRender) {
+                glRenderer.aspectHint = aspectHint
+                glRenderer.shader = retroShader
+                glRenderer.bilinear = bilinear
+                glRenderer.screenRect = if (::controller.isInitialized) controller.currentScreenRect() else null
+                surfaceView.queueEvent {
+                    glRenderer.setFrame(bmp, ticket.id)
+                    surfaceView.requestRender()
+                }
+            }
+        } catch (_: Throwable) {
+            failFrame(ticket)
         }
     }
 
-    private fun loadState(slot: Int = 1) {
-        val file = stateFile(slot)
-        if (!file.exists()) {
-            toast(text("Kaydedilmiş durum yok", "No saved state"))
+    private fun setupAudioTrack(rate: Int) {
+        audioRate = rate
+        if (!audioEnabled) return
+        try {
+            audioTrack?.pause()
+            audioTrack?.release()
+        } catch (_: Exception) {
+        }
+        val minBuf = AudioTrack.getMinBufferSize(
+            rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(1024)
+        // At least ~100 ms of buffer so pacing jitter never overruns it.
+        val frames = maxOf(minBuf, rate / 10)
+        audioTrack = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    // AudioAttributes has no CONTENT_TYPE_GAME constant; games use
+                    // USAGE_GAME together with CONTENT_TYPE_MUSIC.
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(rate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                    .build()
+            )
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(frames * 4)
+            .build()
+        try {
+            audioTrack?.play()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun toggleMenuPanel() {
+        if (menuPanel != null) {
+            hideMenuPanel()
+            setMenuPaused(false)
             return
         }
-        if (OnememuNative.nativeUnserializeState(file.readBytes())) {
-            toast(text("Durum $slot yüklendi", "Slot $slot loaded"))
-        } else {
-            toast(text("Durum yüklenemedi", "Could not load state"))
-        }
-    }
-
-    private fun showCheats() {
-        val density = resources.displayMetrics.density
-        val gameTitle = GameLibrary.load(this).firstOrNull { it.path == romPath }?.title
-            ?: File(romPath).nameWithoutExtension
-        val rowUpdaters = mutableMapOf<String, MutableList<() -> Unit>>()
-        val manualCheatCodes = mutableListOf<String>()
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(
-                (24 * density).toInt(),
-                (24 * density).toInt(),
-                (24 * density).toInt(),
-                (24 * density).toInt()
-            )
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(25, 27, 32))
-                cornerRadius = 36 * density
-            }
-        }
-        container.addView(
-            TextView(this).apply {
-                text = text("Hileler • $gameTitle", "Cheats • $gameTitle")
-                setTextColor(Color.WHITE)
-                textSize = 24f
-            }
-        )
-        val status = TextView(this).apply {
-            text = text("Hileler yükleniyor…", "Loading cheats…")
-            setTextColor(Color.LTGRAY)
-            textSize = 14f
-            setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
-        }
-        container.addView(status)
-        container.addView(
-            TextView(this).apply {
-                text = text("Oyun kütüphanesini tara", "Scan game library")
-                setTextColor(Color.rgb(191, 247, 54))
-                textSize = 15f
-                setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
-                setOnClickListener { scanAllGames(status) }
-                makeTextFocusable(this)
-            }
-        )
-        val list = LinearLayout(this).apply {
+        firstMenuRow = null
