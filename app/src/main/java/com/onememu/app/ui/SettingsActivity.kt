@@ -406,24 +406,27 @@ private fun DisplaySettings() {
 @Composable
 private fun ControlsSettings() {
     val context = LocalContext.current
+    val tvVariant = BuildConfig.FLAVOR == "tv"
     var haptics by remember { mutableStateOf(Settings.haptics(context)) }
     var skinSelection by remember { mutableStateOf(Settings.gamepadSkinId(context)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SettingsCard(text("Dokunma", "Touch")) {
-            SwitchRow(
-                title = text("Dokunma titreşimi", "Touch vibration"),
-                subtitle = text("Düğmelere basınca titrer", "Vibrates when buttons are pressed"),
-                checked = haptics,
-                onChange = {
-                    haptics = it
-                    Settings.setHaptics(context, it)
-                }
-            )
+        if (!tvVariant) {
+            SettingsCard(text("Dokunma", "Touch")) {
+                SwitchRow(
+                    title = text("Dokunma titreşimi", "Touch vibration"),
+                    subtitle = text("Düğmelere basınca titrer", "Vibrates when buttons are pressed"),
+                    checked = haptics,
+                    onChange = {
+                        haptics = it
+                        Settings.setHaptics(context, it)
+                    }
+                )
+            }
         }
         SettingsCard(text("Kontrol skini", "Control skin")) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GamepadSkin.entries.filterNot { it == GamepadSkin.NEON }.chunked(2).forEach { skins ->
+                (if (tvVariant) listOf(GamepadSkin.NONE) else GamepadSkin.entries.filterNot { it == GamepadSkin.NEON }).chunked(2).forEach { skins ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         skins.forEach { skin ->
                             SettingsChip(
@@ -439,7 +442,11 @@ private fun ControlsSettings() {
                 }
             }
             Text(
-                text("Konsol tasarımlı, klasik veya skin olmadan oynayabilirsin.", "Play with a console design, classic, or no skin."),
+                if (tvVariant) {
+                    text("TV sürümünde yalnızca skin olmadan oynanır.", "TV version plays without a control skin.")
+                } else {
+                    text("Konsol tasarımlı, klasik veya skin olmadan oynayabilirsin.", "Play with a console design, classic, or no skin.")
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -516,7 +523,6 @@ private fun ExternalDevicesSettings() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (BuildConfig.FLAVOR != "tv") {
         if (isTvDevice(context)) {
             SettingsCard(text("TV eşleştir", "Pair TV")) {
                 Text(
@@ -595,7 +601,6 @@ private fun ExternalDevicesSettings() {
                     )
                 }
             }
-        }
         }
         SettingsCard(text("Bluetooth gamepad", "Bluetooth gamepad")) {
             Text(

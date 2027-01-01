@@ -257,7 +257,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun applyControllerSkin() {
         val skin = Settings.gamepadSkin(this)
-        controller.tvMode = isTvDevice(this)
+        controller.tvMode = isTvUi()
         controller.skin = skin
         controller.visibility = if (skin == GamepadSkin.NONE) View.GONE else View.VISIBLE
         if (::glRenderer.isInitialized) {
@@ -269,6 +269,8 @@ class EmulatorActivity : AppCompatActivity() {
         if (running) OnememuNative.nativeSetJoypad(0, touchMask or physicalMask or remoteMask)
     }
 
+    private fun isTvUi(): Boolean = isTvDevice(this) || BuildConfig.FLAVOR == "tv"
+
     private fun updatePhysicalMask() {
         physicalMask = pressedGamepadKeys.fold(0) { mask, key ->
             mask or (gamepadKeys[key] ?: 0)
@@ -277,11 +279,11 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (isTvDevice(this) && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)) {
+        if (isTvUi() && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)) {
             if (event?.repeatCount == 0) toggleMenuPanel()
             return true
         }
-        if (menuPanel != null && isTvDevice(this)) {
+        if (menuPanel != null && isTvUi()) {
             return super.onKeyDown(keyCode, event)
         }
         if (gamepadKeys.containsKey(keyCode)) {
@@ -293,10 +295,10 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        if (isTvDevice(this) && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)) {
+        if (isTvUi() && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)) {
             return true
         }
-        if (menuPanel != null && isTvDevice(this)) {
+        if (menuPanel != null && isTvUi()) {
             return super.onKeyUp(keyCode, event)
         }
         if (gamepadKeys.containsKey(keyCode)) {
@@ -704,6 +706,16 @@ class EmulatorActivity : AppCompatActivity() {
                 setPadding(0, (2 * density).toInt(), 0, 0)
             }
         )
+        if (isTvUi()) {
+            titles.addView(
+                TextView(this).apply {
+                    text = text("D-pad ile gezinin, OK ile seçin", "Navigate with D-pad, OK to select")
+                    setTextColor(Color.rgb(191, 247, 54))
+                    textSize = 11.5f
+                    setPadding(0, (6 * density).toInt(), 0, 0)
+                }
+            )
+        }
         val close = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setColorFilter(Color.rgb(244, 246, 252))
@@ -745,7 +757,7 @@ addMenuSection(content, text("DURUM", "STATE"))
         rootView.addView(panel)
         menuPanel = panel
         setMenuPaused(true)
-        if (isTvDevice(this)) {
+        if (isTvUi()) {
             panel.post { firstMenuRow?.requestFocus() }
         }
     }
@@ -1148,7 +1160,7 @@ addMenuSection(content, text("DURUM", "STATE"))
             rows.addView(row)
         }
         dialog.show()
-        if (isTvDevice(this)) {
+        if (isTvUi()) {
             rows.post { rows.getChildAt(0)?.requestFocus() }
         }
     }
@@ -1672,7 +1684,7 @@ addMenuSection(content, text("DURUM", "STATE"))
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::controller.isInitialized) {
-            controller.tvMode = isTvDevice(this)
+            controller.tvMode = isTvUi()
             if (::glRenderer.isInitialized) {
                 glRenderer.screenRect = controller.currentScreenRect()
             }

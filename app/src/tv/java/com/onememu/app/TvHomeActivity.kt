@@ -102,9 +102,7 @@ private fun TvHomeScreen(
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(games) {
-        if (games.isNotEmpty()) {
-            runCatching { focusRequester.requestFocus() }
-        }
+        runCatching { focusRequester.requestFocus() }
     }
     Column(
         modifier = Modifier
@@ -137,7 +135,11 @@ private fun TvHomeScreen(
         }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            TvActionButton(text("ROM ekle", "Add ROMs"), onAddRom)
+            TvActionButton(
+                text("ROM ekle", "Add ROMs"),
+                onAddRom,
+                focusRequester = if (games.isEmpty()) focusRequester else null
+            )
             TvActionButton(text("Ayarlar", "Settings"), onSettings)
         }
         Spacer(Modifier.height(24.dp))
@@ -247,11 +249,16 @@ private fun TvPoster(game: GameEntry, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TvActionButton(label: String, onClick: () -> Unit) {
+private fun TvActionButton(
+    label: String,
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null
+) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = Modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .clip(shape)
             .background(
                 if (focused) MaterialTheme.colorScheme.primary

@@ -1,6 +1,7 @@
 package com.onememu.app.data
 
 import android.content.Context
+import com.onememu.app.BuildConfig
 
 /**
  * User settings persisted in SharedPreferences and read by the emulator
@@ -24,7 +25,8 @@ object Settings {
         prefs(context).edit().putBoolean("bilinear", value).apply()
 
     /** Touch button haptic feedback. */
-    fun haptics(context: Context) = prefs(context).getBoolean("haptics", true)
+    fun haptics(context: Context) =
+        BuildConfig.FLAVOR != "tv" && prefs(context).getBoolean("haptics", true)
     fun setHaptics(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean("haptics", value).apply()
 
@@ -34,7 +36,11 @@ object Settings {
         prefs(context).edit().putInt("frame_skip", value).apply()
 
     fun gamepadSkinId(context: Context): String =
-        GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.ONEMEMU.id)).id
+        if (BuildConfig.FLAVOR == "tv") {
+            GamepadSkin.NONE.id
+        } else {
+            GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.ONEMEMU.id)).id
+        }
 
     fun setGamepadSkinId(context: Context, value: String) =
         prefs(context).edit().putString("gamepad_skin", value).apply()

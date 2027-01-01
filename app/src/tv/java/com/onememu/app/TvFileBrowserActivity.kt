@@ -259,6 +259,12 @@ private fun TvFileBrowserScreen(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text("Klasöre dokun: alt klasörleriyle tara", "Tap a folder to scan it and its subfolders"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp
+        )
         Spacer(Modifier.height(16.dp))
         Row {
             TvBrowserButton(
@@ -284,7 +290,7 @@ private fun TvFileBrowserScreen(
                 TvBrowserButton(
                     label = if (file.isDirectory) file.name + "/" else file.name,
                     onClick = {
-                        if (file.isDirectory) onNavigate(file) else onImportFile(file)
+                        if (file.isDirectory) onScanFolder(file) else onImportFile(file)
                     }
                 )
             }
