@@ -658,11 +658,11 @@ class EmulatorActivity : AppCompatActivity() {
                 (18 * density).toInt(),
                 (14 * density).toInt()
             )
-            elevation = 14f * density
+            elevation = 18f * density
             background = GradientDrawable().apply {
-                setColor(Color.rgb(16, 18, 24))
+                setColor(Color.rgb(18, 20, 28))
                 setStroke((1 * density).toInt().coerceAtLeast(1), Color.rgb(44, 48, 60))
-                cornerRadius = 26 * density
+                cornerRadius = 30 * density
             }
         }
         val content = LinearLayout(this).apply {
@@ -780,7 +780,7 @@ addMenuSection(content, text("DURUM", "STATE"))
     private fun makeRowFocusable(row: LinearLayout, baseColor: Int, radiusDp: Float) {
         val density = resources.displayMetrics.density
         row.isFocusable = true
-        row.isFocusableInTouchMode = true
+        row.isFocusableInTouchMode = false
         fun updateBackground(focused: Boolean) {
             row.background = GradientDrawable().apply {
                 setColor(if (focused) Color.rgb(46, 51, 66) else baseColor)
@@ -816,6 +816,7 @@ addMenuSection(content, text("DURUM", "STATE"))
 
     private fun makeTextFocusable(view: TextView) {
         view.isFocusable = true
+        view.isFocusableInTouchMode = false
         view.setOnFocusChangeListener { _, hasFocus ->
             view.setBackgroundColor(if (hasFocus) Color.rgb(46, 51, 66) else Color.TRANSPARENT)
         }
@@ -845,7 +846,7 @@ addMenuSection(content, text("DURUM", "STATE"))
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = (58 * density).toInt()
+            minimumHeight = (64 * density).toInt()
             setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -856,8 +857,8 @@ addMenuSection(content, text("DURUM", "STATE"))
         }
         val iconBox = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
-                (38 * density).toInt(),
-                (38 * density).toInt()
+                (44 * density).toInt(),
+                (44 * density).toInt()
             ).apply { marginEnd = (14 * density).toInt() }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -870,8 +871,8 @@ addMenuSection(content, text("DURUM", "STATE"))
                 setImageResource(iconRes)
                 setColorFilter(Color.rgb(205, 212, 232))
                 layoutParams = FrameLayout.LayoutParams(
-                    (20 * density).toInt(),
-                    (20 * density).toInt(),
+                    (24 * density).toInt(),
+                    (24 * density).toInt(),
                     Gravity.CENTER
                 )
             }
@@ -909,7 +910,7 @@ addMenuSection(content, text("DURUM", "STATE"))
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = (58 * density).toInt()
+            minimumHeight = (64 * density).toInt()
             setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -920,8 +921,8 @@ addMenuSection(content, text("DURUM", "STATE"))
         }
         val iconBox = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
-                (38 * density).toInt(),
-                (38 * density).toInt()
+                (44 * density).toInt(),
+                (44 * density).toInt()
             ).apply { marginEnd = (14 * density).toInt() }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -934,8 +935,8 @@ addMenuSection(content, text("DURUM", "STATE"))
                 setImageResource(iconRes)
                 setColorFilter(Color.rgb(205, 212, 232))
                 layoutParams = FrameLayout.LayoutParams(
-                    (20 * density).toInt(),
-                    (20 * density).toInt(),
+                    (24 * density).toInt(),
+                    (24 * density).toInt(),
                     Gravity.CENTER
                 )
             }
