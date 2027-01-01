@@ -72,7 +72,7 @@ class TouchControllerView @JvmOverloads constructor(
         }
         if (skin == GamepadSkin.CLASSIC && viewWidth > 0 && viewHeight > viewWidth) {
             val u = minOf(viewWidth.toFloat(), viewHeight.toFloat()) / 360f
-            val bottomReserve = 180f * u
+            val bottomReserve = 230f * u
             return RectF(
                 0f,
                 0f,
@@ -205,18 +205,23 @@ class TouchControllerView @JvmOverloads constructor(
         val u = minOf(fw, fh) / 360f
 
         val portrait = fh > fw
-        val classicPortraitShift = if (portrait && skin == GamepadSkin.CLASSIC) 40f * u else 0f
+        val classicPortrait = portrait && skin == GamepadSkin.CLASSIC
+        val classicPortraitShift = if (classicPortrait) 40f * u else 0f
         val bottomOffset = (if (portrait) 70f * u else 30f * u) + classicPortraitShift
         val sideOffset = if (portrait) 20f * u else 42f * u
         val dpadMargin = if (portrait) 30f * u else 42f * u
 
-        dpadR = 64f * u
-        dpadThick = 30f * u
+        dpadR = if (classicPortrait) 70f * u else 64f * u
+        dpadThick = if (classicPortrait) 34f * u else 30f * u
         dpadCx = dpadR + dpadMargin
         dpadCy = fh - dpadR - bottomOffset
 
-        abxyR = 32f * u
-        abxyOff = if (portrait) 48f * u else 58f * u
+        abxyR = if (classicPortrait) 30f * u else 32f * u
+        abxyOff = when {
+            classicPortrait -> 56f * u
+            portrait -> 48f * u
+            else -> 58f * u
+        }
         abxyCx = fw - abxyR - abxyOff - sideOffset
         abxyCy = fh - abxyR - abxyOff - bottomOffset
 
@@ -321,11 +326,11 @@ class TouchControllerView @JvmOverloads constructor(
         val rr = half * 0.9f
         val styled = neon
         fillPaint.color = if (styled) 0xB3111827.toInt() else TRANSLUCENT_FILL.toInt()
-        canvas.drawRoundRect(dpadHorizontal, rr, rr, fillPaint)
-        canvas.drawRoundRect(dpadVertical, rr, rr, fillPaint)
         strokePaint.color = if (styled) accentColor else 0x99FFFFFF.toInt()
         canvas.drawRoundRect(dpadHorizontal, rr, rr, strokePaint)
         canvas.drawRoundRect(dpadVertical, rr, rr, strokePaint)
+        canvas.drawRoundRect(dpadHorizontal, rr, rr, fillPaint)
+        canvas.drawRoundRect(dpadVertical, rr, rr, fillPaint)
         drawArrow(canvas, 0f, -1f, BTN_UP)
         drawArrow(canvas, 0f, 1f, BTN_DOWN)
         drawArrow(canvas, -1f, 0f, BTN_LEFT)
@@ -464,9 +469,11 @@ class TouchControllerView @JvmOverloads constructor(
     private fun isDpadCrossHit(x: Float, y: Float): Boolean {
         val dx = abs(x - dpadCx)
         val dy = abs(y - dpadCy)
-        val halfThickness = dpadThick / 2f
-        return (dx <= dpadR && dy <= halfThickness) ||
-            (dy <= dpadR && dx <= halfThickness)
+        val touchSlop = if (skin == GamepadSkin.CLASSIC) dpadR * 0.14f else 0f
+        val halfThickness = dpadThick / 2f + touchSlop
+        val reach = dpadR + touchSlop
+        return (dx <= reach && dy <= halfThickness) ||
+            (dy <= reach && dx <= halfThickness)
     }
 
     private fun assign(pointerId: Int, x: Float, y: Float) {
