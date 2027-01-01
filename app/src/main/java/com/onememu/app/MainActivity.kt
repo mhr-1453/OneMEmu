@@ -16,6 +16,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -369,6 +370,16 @@ private fun MainTabsScreen(
         }
     }
 
+    var addFocused by remember { mutableStateOf(false) }
+    val addFocusModifier = Modifier
+        .onFocusChanged { addFocused = it.isFocused }
+        .then(
+            if (addFocused) Modifier.border(
+                BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                RoundedCornerShape(24.dp)
+            ) else Modifier
+        )
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -384,6 +395,7 @@ private fun MainTabsScreen(
             if (!switchMode && landscape) {
                 ExtendedFloatingActionButton(
                     onClick = requestAddGame,
+                    modifier = addFocusModifier,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                     text = { Text(text("Oyun ekle", "Add game")) },
                     shape = RoundedCornerShape(24.dp),
@@ -440,6 +452,7 @@ private fun MainTabsScreen(
                         ) {
                             ExtendedFloatingActionButton(
                                 onClick = requestAddGame,
+                                modifier = addFocusModifier,
                                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                                 text = { Text(text("Oyun ekle", "Add game")) },
                                 shape = RoundedCornerShape(24.dp),
