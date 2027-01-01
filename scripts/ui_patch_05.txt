@@ -1,0 +1,212 @@
+            }
+        )
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val cheatScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            visibility = View.GONE
+            addView(list)
+        }
+        container.addView(cheatScroll)
+        val input = EditText(this).apply {
+            hint = text("Özel hile kodu", "Custom cheat code")
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            setTextSize(16f)
+            setPadding(0, (12 * density).toInt(), 0, (12 * density).toInt())
+        }
+        container.addView(input)
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val reset = Button(this).apply {
+            text = text("Sıfırla", "Reset")
+            setTextColor(Color.WHITE)
+            setTextSize(14f)
+            background = roundedButtonBackground(Color.rgb(58, 63, 72), density)
+            backgroundTintList = null
+            setOnClickListener {
+                if (OnememuNative.nativeCheatReset()) {
+                    cheatCodes.clear()
+                    cheatEnabled.clear()
+                    manualCheatCodes.clear()
+                    list.removeAllViews()
+                    rowUpdaters.clear()
+                    updateCheatScroll(cheatScroll, 0, density)
+                    status.text = text("Hileler sıfırlandı. Hileler yükleniyor…", "Cheats reset. Loading cheats…")
+                    loadReadyCheats(status, list, cheatScroll, density, rowUpdaters, manualCheatCodes)
+                } else {
+                    status.text = text("Bu çekirdek hile desteklemiyor", "This core does not support cheats")
+                }
+            }
+        }
+        val add = Button(this).apply {
+            text = text("Ekle", "Add")
+            background = roundedButtonBackground(Color.rgb(191, 247, 54), density)
+            backgroundTintList = null
+            setTextColor(Color.rgb(11, 11, 20))
+            setTextSize(14f)
+            setOnClickListener {
+                val code = input.text.toString().trim()
+                if (code.isEmpty()) {
+                    status.text = text("Hile kodu gir", "Enter cheat code")
+                } else if (setCheatEnabled(code, true, rowUpdaters)) {
+                    if (code !in manualCheatCodes) manualCheatCodes.add(code)
+                    if (rowUpdaters[code].isNullOrEmpty()) {
+                        list.addView(
+                            createCheatRow(
+                                text("Özel hile ${manualCheatCodes.indexOf(code) + 1}", "Custom cheat ${manualCheatCodes.indexOf(code) + 1}"),
+                                code,
+                                true,
+                                density,
+                                rowUpdaters
+                            ) { enabled ->
+                                setCheatEnabled(code, enabled, rowUpdaters)
+                            }
+                        )
+                    }
+                    updateCheatScroll(cheatScroll, list.childCount, density)
+                    input.text.clear()
+                    status.text = text("Hile eklendi", "Cheat added")
+                } else {
+                    status.text = text("Hile eklenemedi; çekirdek desteklemiyor olabilir", "Could not add cheat; the core may not support it")
+                }
+            }
+        }
+        buttons.addView(reset)
+        buttons.addView(add)
+        container.addView(buttons)
+        val dialog = AlertDialog.Builder(this)
+            .setView(container)
+            .setNegativeButton(text("Kapat", "Close"), null)
+            .create()
+        styleDialog(dialog, 36f)
+        dialog.setOnDismissListener { rowUpdaters.clear() }
+        dialog.show()
+        loadReadyCheats(status, list, cheatScroll, density, rowUpdaters, manualCheatCodes)
+    }
+
+    private fun updateCheatScroll(scroll: ScrollView, rowCount: Int, density: Float) {
+        if (rowCount == 0) {
+            scroll.visibility = View.GONE
+            return
+        }
+        val maxHeight = (resources.displayMetrics.heightPixels * 0.35f).toInt()
+            .coerceAtLeast((120 * density).toInt())
+        val desiredHeight = (rowCount * (88 * density).toInt()).coerceAtMost(maxHeight)
+        scroll.layoutParams.height = desiredHeight
+        scroll.visibility = View.VISIBLE
+        scroll.requestLayout()
+    }
+
+    private fun loadReadyCheats(
+        status: TextView,
+        list: LinearLayout,
+        scroll: ScrollView,
+        density: Float,
+        rowUpdaters: MutableMap<String, MutableList<() -> Unit>>,
+        manualCheatCodes: List<String>
+    ) {
+        val platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
+        if (platform == null) {
+            updateCheatScroll(scroll, 0, density)
+            status.text = text("Bu platform için hile veritabanı yok", "No cheat database for this platform")
+            return
+        }
+        loadExecutor.execute {
+            try {
+                val cheats = CheatDatabase.findCheats(platform, File(romPath).nameWithoutExtension)
+                    .distinctBy { it.code }
+                mainHandler.post {
+                    if (isFinishing || isDestroyed || !list.isAttachedToWindow) return@post
+                    list.removeAllViews()
+                    rowUpdaters.clear()
+                    val readyCodes = cheats.map { it.code }.toSet()
+                    val manualOnly = manualCheatCodes.filter { it !in readyCodes }
+                    if (cheats.isEmpty() && manualOnly.isEmpty()) {
+                        status.text = text("Bu oyun için hazır hile bulunamadı. Özel kod ekleyebilirsin.", "No ready-made cheats found for this game. You can add a custom code.")
+                    } else {
+                        val summary = mutableListOf<String>()
+                        if (cheats.isNotEmpty()) summary += text("${cheats.size} hazır hile", "${cheats.size} ready-made cheats")
+                        if (manualOnly.isNotEmpty()) summary += text("${manualOnly.size} özel hile", "${manualOnly.size} custom cheats")
+                        status.text = text("${summary.joinToString(" • ")}. Anahtarı kaydırarak aç/kapa yapabilirsin.", "${summary.joinToString(" • ")}. Use the switch to turn cheats on/off.")
+                        cheats.forEach { item ->
+                            list.addView(
+                                createCheatRow(
+                                    item.description,
+                                    item.code,
+                                    cheatEnabled[item.code] ?: false,
+                                    density,
+                                    rowUpdaters
+                                ) { enabled ->
+                                    setCheatEnabled(item.code, enabled, rowUpdaters)
+                                }
+                            )
+                        }
+                        manualOnly.forEach { code ->
+                            list.addView(
+                                createCheatRow(
+                                    text("Özel hile ${manualCheatCodes.indexOf(code) + 1}", "Custom cheat ${manualCheatCodes.indexOf(code) + 1}"),
+                                    code,
+                                    cheatEnabled[code] ?: false,
+                                    density,
+                                    rowUpdaters
+                                ) { enabled ->
+                                    setCheatEnabled(code, enabled, rowUpdaters)
+                                }
+                            )
+                        }
+                    }
+                    updateCheatScroll(scroll, list.childCount, density)
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    updateCheatScroll(scroll, 0, density)
+                    status.text = text("Hile veritabanına bağlanılamadı: ${error.message ?: "bilinmeyen hata"}", "Could not connect to cheat database: ${error.message ?: "unknown error"}")
+                }
+            }
+        }
+    }
+
+    private fun scanAllGames(status: TextView) {
+        loadExecutor.execute {
+            val games = GameLibrary.load(this@EmulatorActivity)
+            if (games.isEmpty()) {
+                mainHandler.post { status.text = text("Kütüphane boş", "Library empty") }
+            } else {
+                var matches = 0
+                games.forEachIndexed { index, game ->
+                    try {
+                        val cheats = CheatDatabase.findCheats(
+                            game.platform,
+                            File(game.path).nameWithoutExtension
+                        )
+                        if (cheats.isNotEmpty()) matches++
+                    } catch (_: Exception) {
+                    }
+                    mainHandler.post {
+                        status.text = text("Taranıyor: ${index + 1}/${games.size}", "Scanning: ${index + 1}/${games.size}")
+                    }
+                }
+                mainHandler.post {
+                    status.text = text("$matches/${games.size} oyunda hile bulundu", "Cheats found in $matches/${games.size} games")
+                }
+            }
+        }
+    }
+
+    private fun setCheatEnabled(
+        code: String,
+        enabled: Boolean,
+        rowUpdaters: MutableMap<String, MutableList<() -> Unit>>
+    ): Boolean {
+        val existing = cheatCodes.indexOf(code)
+        val isNew = existing < 0
+        val index = if (isNew) cheatCodes.size else existing
