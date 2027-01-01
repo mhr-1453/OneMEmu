@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -81,7 +82,7 @@ class QrScannerActivity : ComponentActivity() {
                 .build()
             analysis.setAnalyzer(ContextCompat.getMainExecutor(this)) { image -> decode(image) }
             provider.unbindAll()
-            provider.bindToLifecycle(this@QrScannerActivity, preview, analysis)
+            provider.bindToLifecycle(this@QrScannerActivity, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         }, ContextCompat.getMainExecutor(this))
     }
 
