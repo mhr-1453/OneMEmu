@@ -1,0 +1,423 @@
+                    (22 * density).toInt(),
+                    (22 * density).toInt()
+                ).apply { marginEnd = (14 * density).toInt() }
+            }
+        )
+        row.addView(
+            TextView(this).apply {
+                text = title
+                setTextColor(Color.rgb(242, 244, 250))
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(
+            TextView(this).apply {
+                text = "\u203a"
+                setTextColor(Color.rgb(130, 137, 156))
+                textSize = 22f
+                setPadding((8 * density).toInt(), 0, 0, 0)
+            }
+        )
+        row.setOnClickListener { onClick() }
+        parent.addView(row)
+    }
+
+    private fun addMenuToggle(
+        parent: LinearLayout,
+        iconRes: Int,
+        title: String,
+        checked: Boolean,
+        onChanged: (Boolean) -> Unit
+    ) {
+        val density = resources.displayMetrics.density
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = (54 * density).toInt()
+            setPadding((14 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), (8 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (6 * density).toInt() }
+            makeRowFocusable(this, Color.rgb(30, 32, 42), 16f)
+            if (firstMenuRow == null) firstMenuRow = this
+        }
+        row.addView(
+            ImageView(this).apply {
+                setImageResource(iconRes)
+                setColorFilter(Color.rgb(190, 196, 214))
+                layoutParams = LinearLayout.LayoutParams(
+                    (22 * density).toInt(),
+                    (22 * density).toInt()
+                ).apply { marginEnd = (14 * density).toInt() }
+            }
+        )
+        row.addView(
+            TextView(this).apply {
+                text = title
+                setTextColor(Color.rgb(242, 244, 250))
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        val toggle = Switch(this).apply {
+            isChecked = checked
+            isFocusable = false
+            thumbTintList = ColorStateList(
+                arrayOf(
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf()
+                ),
+                intArrayOf(Color.rgb(16, 18, 24), Color.rgb(232, 235, 242))
+            )
+            trackTintList = ColorStateList(
+                arrayOf(
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf()
+                ),
+                intArrayOf(Color.rgb(191, 247, 54), Color.rgb(64, 68, 82))
+            )
+            setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
+        }
+        row.addView(toggle)
+        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
+        parent.addView(row)
+    }
+
+    private fun setAudioMuted(muted: Boolean) {
+        audioEnabled = !muted
+        Settings.setAudioEnabled(this, audioEnabled)
+        synchronized(audioLock) {
+            if (audioEnabled && menuPanel == null) {
+                if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
+                try {
+                    audioTrack?.play()
+                } catch (_: Exception) {
+                }
+            } else {
+                try {
+                    audioTrack?.pause()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        toast(if (muted) text("Ses kapatıldı", "Audio muted") else text("Ses açıldı", "Audio unmuted"))
+    }
+
+    private fun styleDialog(dialog: AlertDialog, cornerRadiusDp: Float = 28f) {
+        val density = resources.displayMetrics.density
+        dialog.window?.setBackgroundDrawable(
+            GradientDrawable().apply {
+                setColor(Color.rgb(25, 27, 32))
+                cornerRadius = cornerRadiusDp * density
+            }
+        )
+    }
+
+    private fun roundedButtonBackground(color: Int, density: Float): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = 20 * density
+        }
+
+    private fun showStateSlots(save: Boolean) {
+        val density = resources.displayMetrics.density
+        val displayedBitmaps = mutableListOf<Bitmap>()
+        val displayedImages = mutableListOf<ImageView>()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                (24 * density).toInt(),
+                (24 * density).toInt(),
+                (24 * density).toInt(),
+                (24 * density).toInt()
+            )
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 27, 32))
+                cornerRadius = 28 * density
+            }
+        }
+        container.addView(
+            TextView(this).apply {
+                text = if (save) text("Kaydet", "Save") else text("Yükle", "Load")
+                setTextColor(Color.WHITE)
+                textSize = 24f
+                setPadding(0, 0, 0, (20 * density).toInt())
+            }
+        )
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val scrollHeight = (resources.displayMetrics.heightPixels * 0.40f).toInt()
+            .coerceAtLeast((160 * density).toInt())
+        container.addView(
+            ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    scrollHeight
+                )
+                addView(rows)
+            }
+        )
+        val dialog = AlertDialog.Builder(this)
+            .setView(container)
+            .setNegativeButton(text("Kapat", "Close"), null)
+            .create()
+        styleDialog(dialog)
+        dialog.setOnDismissListener {
+            displayedImages.forEach { it.setImageBitmap(null) }
+            displayedBitmaps.forEach { bitmap ->
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+            displayedBitmaps.clear()
+            displayedImages.clear()
+        }
+        (1..4).forEach { slot ->
+            val file = stateFile(slot)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(
+                    (12 * density).toInt(),
+                    (10 * density).toInt(),
+                    (12 * density).toInt(),
+                    (10 * density).toInt()
+                )
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(36, 39, 46))
+                    cornerRadius = 16 * density
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (8 * density).toInt() }
+            }
+            val image = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    (120 * density).toInt(),
+                    (90 * density).toInt()
+                )
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(24, 26, 31))
+                    cornerRadius = 12 * density
+                }
+                val thumbnail = thumbnailFile(slot)
+                val decoded = if (thumbnail.exists()) {
+                    BitmapFactory.decodeFile(thumbnail.absolutePath)
+                } else {
+                    null
+                }
+                val displayBitmap = decoded ?: currentThumbnail()
+                if (displayBitmap != null) {
+                    displayedBitmaps.add(displayBitmap)
+                    setImageBitmap(displayBitmap)
+                } else {
+                    setImageResource(android.R.drawable.ic_menu_gallery)
+                    setColorFilter(Color.DKGRAY)
+                }
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+                setPadding((16 * density).toInt(), 0, 0, 0)
+            }
+            texts.addView(
+                TextView(this).apply {
+                    text = text("Durum $slot", "Slot $slot")
+                    setTextColor(Color.WHITE)
+                    textSize = 18f
+                }
+            )
+            texts.addView(
+                TextView(this).apply {
+                    text = if (file.exists()) {
+                        SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
+                            .format(Date(file.lastModified()))
+                    } else {
+                        text("Boş", "Empty")
+                    }
+                    setTextColor(Color.LTGRAY)
+                    textSize = 14f
+                    setPadding(0, (4 * density).toInt(), 0, 0)
+                }
+            )
+            displayedImages.add(image)
+            row.addView(image)
+            row.addView(texts)
+            row.setOnClickListener {
+                if (save) saveState(slot) else loadState(slot)
+                dialog.dismiss()
+            }
+            makeRowFocusable(row, Color.rgb(36, 39, 46), 16f)
+            rows.addView(row)
+        }
+        dialog.show()
+        if (isTvDevice(this)) {
+            rows.post { rows.getChildAt(0)?.requestFocus() }
+        }
+    }
+
+    private fun thumbnailFile(slot: Int): File {
+        val dir = File(getExternalFilesDir(null), "states").apply { mkdirs() }
+        return File(dir, File(romPath).nameWithoutExtension + ".state$slot.jpg")
+    }
+
+    private fun currentThumbnail(): Bitmap? {
+        val source = synchronized(bitmapLock) {
+            bitmap?.let { Bitmap.createBitmap(it) }
+        } ?: return null
+        val density = resources.displayMetrics.density
+        val width = (120 * density).toInt().coerceAtLeast(160)
+        val height = (90 * density).toInt().coerceAtLeast(120)
+        return try {
+            Bitmap.createScaledBitmap(source, width, height, true).also { thumbnail ->
+                if (thumbnail !== source) source.recycle()
+            }
+        } catch (_: Exception) {
+            source.recycle()
+            null
+        }
+    }
+
+    private fun saveStateThumbnail(slot: Int) {
+        try {
+            val source = synchronized(bitmapLock) {
+                bitmap?.let { Bitmap.createBitmap(it) }
+            } ?: return
+            try {
+                val density = resources.displayMetrics.density
+                val width = (120 * density).toInt().coerceAtLeast(160)
+                val height = (90 * density).toInt().coerceAtLeast(120)
+                val thumbnail = Bitmap.createScaledBitmap(source, width, height, true)
+                thumbnailFile(slot).outputStream().use { output ->
+                    thumbnail.compress(Bitmap.CompressFormat.JPEG, 80, output)
+                }
+                if (thumbnail !== source) thumbnail.recycle()
+            } finally {
+                source.recycle()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stateFile(slot: Int = 1): File {
+        val dir = File(getExternalFilesDir(null), "states").apply { mkdirs() }
+        return File(dir, File(romPath).nameWithoutExtension + ".state$slot")
+    }
+
+    private fun saveState(slot: Int = 1) {
+        val bytes = OnememuNative.nativeSerializeState()
+        if (bytes == null) {
+            toast(text("Durum kaydedilemedi", "Could not save state"))
+            return
+        }
+        try {
+            stateFile(slot).writeBytes(bytes)
+            saveStateThumbnail(slot)
+            toast(text("Durum $slot kaydedildi", "Slot $slot saved"))
+        } catch (_: Exception) {
+            toast(text("Durum kaydedilemedi", "Could not save state"))
+        }
+    }
+
+    private fun loadState(slot: Int = 1) {
+        val file = stateFile(slot)
+        if (!file.exists()) {
+            toast(text("Kaydedilmiş durum yok", "No saved state"))
+            return
+        }
+        if (OnememuNative.nativeUnserializeState(file.readBytes())) {
+            toast(text("Durum $slot yüklendi", "Slot $slot loaded"))
+        } else {
+            toast(text("Durum yüklenemedi", "Could not load state"))
+        }
+    }
+
+    private fun showCheats() {
+        val density = resources.displayMetrics.density
+        val gameTitle = GameLibrary.load(this).firstOrNull { it.path == romPath }?.title
+            ?: File(romPath).nameWithoutExtension
+        val rowUpdaters = mutableMapOf<String, MutableList<() -> Unit>>()
+        val manualCheatCodes = mutableListOf<String>()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                (24 * density).toInt(),
+                (24 * density).toInt(),
+                (24 * density).toInt(),
+                (24 * density).toInt()
+            )
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 27, 32))
+                cornerRadius = 36 * density
+            }
+        }
+        container.addView(
+            TextView(this).apply {
+                text = text("Hileler • $gameTitle", "Cheats • $gameTitle")
+                setTextColor(Color.WHITE)
+                textSize = 24f
+            }
+        )
+        val status = TextView(this).apply {
+            text = text("Hileler yükleniyor…", "Loading cheats…")
+            setTextColor(Color.LTGRAY)
+            textSize = 14f
+            setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+        }
+        container.addView(status)
+        container.addView(
+            TextView(this).apply {
+                text = text("Oyun kütüphanesini tara", "Scan game library")
+                setTextColor(Color.rgb(191, 247, 54))
+                textSize = 15f
+                setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
+                setOnClickListener { scanAllGames(status) }
+                makeTextFocusable(this)
+            }
+        )
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val cheatScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            visibility = View.GONE
+            addView(list)
+        }
+        container.addView(cheatScroll)
+        val input = EditText(this).apply {
+            hint = text("Özel hile kodu", "Custom cheat code")
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            setTextSize(16f)
+            setPadding(0, (12 * density).toInt(), 0, (12 * density).toInt())
+        }
+        container.addView(input)
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val reset = Button(this).apply {
+            text = text("Sıfırla", "Reset")
+            setTextColor(Color.WHITE)
+            setTextSize(14f)
+            background = roundedButtonBackground(Color.rgb(58, 63, 72), density)
+            backgroundTintList = null
+            setOnClickListener {
+                if (OnememuNative.nativeCheatReset()) {
+                    cheatCodes.clear()
+                    cheatEnabled.clear()
+                    manualCheatCodes.clear()
