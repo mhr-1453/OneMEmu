@@ -160,7 +160,6 @@ class TouchControllerView @JvmOverloads constructor(
     private val pillStart = RectF()
     private val dpadHorizontal = RectF()
     private val dpadVertical = RectF()
-    private val dpadSquare = RectF()
     private val arrowPath = Path()
 
     // Paints
@@ -259,7 +258,6 @@ class TouchControllerView @JvmOverloads constructor(
         val half = dpadThick / 2f
         dpadHorizontal.set(dpadCx - dpadR, dpadCy - half, dpadCx + dpadR, dpadCy + half)
         dpadVertical.set(dpadCx - half, dpadCy - dpadR, dpadCx + half, dpadCy + dpadR)
-        dpadSquare.set(dpadCx - dpadR, dpadCy - dpadR, dpadCx + dpadR, dpadCy + dpadR)
         textPaint.textSize = 10f * u
         strokePaint.strokeWidth = 3f * u
 
@@ -346,8 +344,8 @@ class TouchControllerView @JvmOverloads constructor(
         fillPaint.color = if (styled) 0xB3111827.toInt() else TRANSLUCENT_FILL.toInt()
         strokePaint.color = if (styled) accentColor else 0x99FFFFFF.toInt()
         if (skin == GamepadSkin.CLASSIC) {
-            canvas.drawRect(dpadSquare, fillPaint)
-            canvas.drawRect(dpadSquare, strokePaint)
+            canvas.drawCircle(dpadCx, dpadCy, dpadR, fillPaint)
+            canvas.drawCircle(dpadCx, dpadCy, dpadR, strokePaint)
         } else {
             canvas.drawRoundRect(dpadHorizontal, rr, rr, strokePaint)
             canvas.drawRoundRect(dpadVertical, rr, rr, strokePaint)
@@ -493,8 +491,7 @@ class TouchControllerView @JvmOverloads constructor(
         val dx = abs(x - dpadCx)
         val dy = abs(y - dpadCy)
         if (skin == GamepadSkin.CLASSIC) {
-            val reach = dpadR * 1.08f
-            return dx <= reach && dy <= reach
+            return hypot(dx, dy) <= dpadR * 1.08f
         }
         val halfThickness = dpadThick / 2f
         return (dx <= dpadR && dy <= halfThickness) ||
