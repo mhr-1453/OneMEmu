@@ -13,10 +13,6 @@
 # Usage: bash scripts/fetch-cores.sh
 set -euo pipefail
 
-if [ -f scripts/ui_patch.sh ]; then
-    bash scripts/ui_patch.sh
-fi
-
 BASE_URL="https://buildbot.libretro.com/nightly/android/latest"
 ABIS=("arm64-v8a" "armeabi-v7a" "x86_64")
 CORES=("nestopia" "snes9x" "gambatte" "mgba")
