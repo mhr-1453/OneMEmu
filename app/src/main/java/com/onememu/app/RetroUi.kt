@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import com.onememu.app.data.GameEntry
 import com.onememu.app.data.Platform
 import com.onememu.app.data.ThumbnailStore
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun RetroHeader(title: String) {
@@ -98,6 +99,14 @@ internal fun RomScanOverlay(
     onDismiss: () -> Unit,
     onSelectFolder: () -> Unit
 ) {
+    val firstFocus = remember { FocusRequester() }
+    var folderFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(scanning) {
+        if (!scanning) {
+            delay(120)
+            runCatching { firstFocus.requestFocus() }
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -164,6 +173,15 @@ internal fun RomScanOverlay(
                         Spacer(Modifier.weight(1f))
                         Button(
                             onClick = onSelectFolder,
+                            modifier = Modifier
+                                .focusRequester(firstFocus)
+                                .onFocusChanged { folderFocused = it.isFocused }
+                                .then(
+                                    if (folderFocused) Modifier.border(
+                                        BorderStroke(2.dp, MaterialTheme.colorScheme.onPrimary),
+                                        RoundedCornerShape(14.dp)
+                                    ) else Modifier
+                                ),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
