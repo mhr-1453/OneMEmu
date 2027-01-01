@@ -62,12 +62,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onememu.app.CrashReportDialog
+import com.onememu.app.isTvDevice
 import com.onememu.app.data.AppLanguage
 import com.onememu.app.data.AppTheme
 import com.onememu.app.data.GamepadSkin
@@ -122,7 +124,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
+        if (!isTvDevice(this) && event.action == KeyEvent.ACTION_DOWN) {
             val direction = when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> -1
                 KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> 1
@@ -239,7 +241,7 @@ private fun SettingsNavItem(
 ) {
     val shape = RoundedCornerShape(16.dp)
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.focusable().clickable(onClick = onClick),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primary
@@ -588,7 +590,7 @@ private fun SettingsChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
-        modifier = modifier,
+        modifier = modifier.focusable(),
         shape = RoundedCornerShape(14.dp),
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -620,6 +622,10 @@ private fun SwitchRow(
                 fontSize = 12.sp
             )
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            modifier = Modifier.focusable()
+        )
     }
 }

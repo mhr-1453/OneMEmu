@@ -64,11 +64,27 @@ class TouchControllerView @JvmOverloads constructor(
             }
         }
 
+    var tvMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateLayout()
+                invalidate()
+            }
+        }
+
     private val oneMEmuRenderer = OneMEmuSkinRenderer(context)
 
     fun currentScreenRect(): RectF? {
         if (skin == GamepadSkin.ONEMEMU && oneMEmuRenderer.isActive) {
             return oneMEmuRenderer.screenRect?.let { RectF(it) }
+        }
+        if (tvMode && viewWidth > 0 && viewHeight > 0 && viewWidth >= viewHeight) {
+            val width = minOf(viewWidth.toFloat(), viewHeight.toFloat() * 16f / 9f)
+            val height = width * 9f / 16f
+            val left = (viewWidth - width) / 2f
+            val top = (viewHeight - height) / 2f
+            return RectF(left, top, left + width, top + height)
         }
         if (skin == GamepadSkin.CLASSIC && viewWidth > 0 && viewHeight > viewWidth) {
             val u = minOf(viewWidth.toFloat(), viewHeight.toFloat()) / 360f

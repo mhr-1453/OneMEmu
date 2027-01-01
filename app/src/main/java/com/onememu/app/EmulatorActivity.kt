@@ -142,6 +142,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private var romPath = ""
     private var menuPanel: LinearLayout? = null
+    private var firstMenuRow: View? = null
     private val cheatCodes = mutableListOf<String>()
     private val cheatEnabled = mutableMapOf<String, Boolean>()
 
@@ -251,6 +252,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun applyControllerSkin() {
         val skin = Settings.gamepadSkin(this)
+        controller.tvMode = isTvDevice(this)
         controller.skin = skin
         controller.visibility = if (skin == GamepadSkin.NONE) View.GONE else View.VISIBLE
         if (::glRenderer.isInitialized) {
@@ -270,6 +272,13 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isTvDevice(this) && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)) {
+            if (event?.repeatCount == 0) toggleMenuPanel()
+            return true
+        }
+        if (menuPanel != null && isTvDevice(this)) {
+            return super.onKeyDown(keyCode, event)
+        }
         if (gamepadKeys.containsKey(keyCode)) {
             pressedGamepadKeys.add(keyCode)
             updatePhysicalMask()
@@ -279,6 +288,12 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isTvDevice(this) && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU)) {
+            return true
+        }
+        if (menuPanel != null && isTvDevice(this)) {
+            return super.onKeyUp(keyCode, event)
+        }
         if (gamepadKeys.containsKey(keyCode)) {
             pressedGamepadKeys.remove(keyCode)
             updatePhysicalMask()
@@ -607,6 +622,7 @@ class EmulatorActivity : AppCompatActivity() {
             setMenuPaused(false)
             return
         }
+        firstMenuRow = null
         val density = resources.displayMetrics.density
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val widthFraction = if (portrait) 0.78f else 0.52f
@@ -695,11 +711,13 @@ class EmulatorActivity : AppCompatActivity() {
         rootView.addView(panel)
         menuPanel = panel
         setMenuPaused(true)
+        panel.post { firstMenuRow?.requestFocus() }
     }
 
     private fun hideMenuPanel() {
         menuPanel?.let { rootView.removeView(it) }
         menuPanel = null
+        firstMenuRow = null
     }
 
     private fun setMenuPaused(paused: Boolean) {
@@ -729,6 +747,9 @@ class EmulatorActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, (14 * density).toInt(), 0, (14 * density).toInt())
+            isFocusable = true
+            isFocusableInTouchMode = true
+            if (firstMenuRow == null) firstMenuRow = this
         }
         row.addView(
             ImageView(this).apply {
@@ -763,6 +784,9 @@ class EmulatorActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, (14 * density).toInt(), 0, (14 * density).toInt())
+            isFocusable = true
+            isFocusableInTouchMode = true
+            if (firstMenuRow == null) firstMenuRow = this
         }
         row.addView(
             ImageView(this).apply {
@@ -784,6 +808,7 @@ class EmulatorActivity : AppCompatActivity() {
         )
         val toggle = Switch(this).apply {
             isChecked = checked
+            isFocusable = false
             setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
         }
         row.addView(toggle)
@@ -1475,6 +1500,16 @@ class EmulatorActivity : AppCompatActivity() {
                 }
             }
             goImmersive()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::controller.isInitialized) {
+            controller.tvMode = isTvDevice(this)
+            if (::glRenderer.isInitialized) {
+                glRenderer.screenRect = controller.currentScreenRect()
+            }
         }
     }
 

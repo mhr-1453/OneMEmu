@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -362,6 +363,7 @@ private fun RetroGameCard(
                 BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                 RoundedCornerShape(12.dp)
             )
+            .focusable()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         RetroPoster(game, Modifier.fillMaxWidth().height(132.dp))
@@ -425,6 +427,7 @@ private fun RetroSeeAllCard(count: Int, onClick: () -> Unit) {
                 BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                 RoundedCornerShape(12.dp)
             )
+            .focusable()
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -622,6 +625,7 @@ private fun RetroNavIcon(
                     Modifier
                 }
             )
+            .focusable()
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
