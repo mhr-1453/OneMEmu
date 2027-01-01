@@ -641,9 +641,13 @@ class EmulatorActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
                 panelWidth,
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.END
-            )
+            ).apply {
+                topMargin = (24 * density).toInt()
+                bottomMargin = (24 * density).toInt()
+                marginEnd = (16 * density).toInt()
+            }
             setPadding(
                 (20 * density).toInt(),
                 (16 * density).toInt(),
@@ -653,12 +657,7 @@ class EmulatorActivity : AppCompatActivity() {
             elevation = 0f
             background = GradientDrawable().apply {
                 setColor(Color.rgb(18, 18, 24))
-                cornerRadii = floatArrayOf(
-                    24 * density, 24 * density,
-                    0f, 0f,
-                    0f, 0f,
-                    24 * density, 24 * density
-                )
+                cornerRadius = 24 * density
             }
         }
         val content = LinearLayout(this).apply {
@@ -667,7 +666,7 @@ class EmulatorActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
             addView(content)
         }
@@ -782,7 +781,16 @@ class EmulatorActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (14 * density).toInt(), 0, (14 * density).toInt())
+            setPadding(
+                (16 * density).toInt(),
+                (14 * density).toInt(),
+                (16 * density).toInt(),
+                (14 * density).toInt()
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (8 * density).toInt() }
             makeRowFocusable(this, Color.rgb(36, 39, 46), 16f)
             if (firstMenuRow == null) firstMenuRow = this
         }
@@ -818,7 +826,16 @@ class EmulatorActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (14 * density).toInt(), 0, (14 * density).toInt())
+            setPadding(
+                (16 * density).toInt(),
+                (14 * density).toInt(),
+                (16 * density).toInt(),
+                (14 * density).toInt()
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (8 * density).toInt() }
             makeRowFocusable(this, Color.rgb(36, 39, 46), 16f)
             if (firstMenuRow == null) firstMenuRow = this
         }

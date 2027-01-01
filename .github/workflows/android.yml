@@ -58,13 +58,15 @@ jobs:
           fi
 
       - name: Build APKs
-        run: gradle assembleDebug assembleRelease --stacktrace $SIGN_PROPS
+        run: gradle assemblePhoneDebug assemblePhoneRelease assembleTvDebug assembleTvRelease --stacktrace $SIGN_PROPS
 
       - name: Collect APKs
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/OneMEmu-debug.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/OneMEmu-release.apk
+          cp app/build/outputs/apk/phone/debug/app-phone-debug.apk dist/OneMEmu-debug.apk
+          cp app/build/outputs/apk/phone/release/app-phone-release.apk dist/OneMEmu-release.apk
+          cp app/build/outputs/apk/tv/debug/app-tv-debug.apk dist/OneMEmu-tv-debug.apk
+          cp app/build/outputs/apk/tv/release/app-tv-release.apk dist/OneMEmu-tv-release.apk
           ls -la dist
 
       - name: Upload build artifacts
@@ -82,6 +84,8 @@ jobs:
           gh release create ci-latest \
             "dist/OneMEmu-release.apk" \
             "dist/OneMEmu-debug.apk" \
+            "dist/OneMEmu-tv-release.apk" \
+            "dist/OneMEmu-tv-debug.apk" \
             --title "OneMEmu - Son Derleme (CI)" \
             --notes "Ana dalin otomatik derlemesi.
 

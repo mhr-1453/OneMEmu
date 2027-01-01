@@ -27,6 +27,17 @@ android {
         }
     }
 
+    productFlavors {
+        create("phone") {
+            dimension = "app"
+        }
+        create("tv") {
+            dimension = "app"
+            applicationIdSuffix = ".tv"
+            versionNameSuffix = "-tv"
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
