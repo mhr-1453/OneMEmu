@@ -7,21 +7,21 @@ import androidx.compose.ui.graphics.Color
 import com.onememu.app.data.AppTheme
 
 private val OneMEmuColors = darkColorScheme(
-    primary = Color(0xFFBFF736),
-    onPrimary = Color(0xFF0B0B14),
-    primaryContainer = Color(0xFF33420F),
-    onPrimaryContainer = Color(0xFFEDFFB8),
-    secondary = Color(0xFFD7FF70),
-    onSecondary = Color(0xFF12101C),
-    secondaryContainer = Color(0xFF26310F),
-    onSecondaryContainer = Color(0xFFE4FFC0),
-    background = Color(0xFF101114),
-    onBackground = Color(0xFFF2F4F8),
-    surface = Color(0xFF191B20),
-    onSurface = Color(0xFFF2F4F8),
-    surfaceVariant = Color(0xFF24272E),
-    onSurfaceVariant = Color(0xFFB8BEC9),
-    outlineVariant = Color(0xFF3A3F48)
+    primary = Color(0xFFB8FF3D),
+    onPrimary = Color(0xFF0A0D12),
+    primaryContainer = Color(0xFF23350A),
+    onPrimaryContainer = Color(0xFFE8FFB0),
+    secondary = Color(0xFF5CE0FF),
+    onSecondary = Color(0xFF00131A),
+    secondaryContainer = Color(0xFF083243),
+    onSecondaryContainer = Color(0xFFC8F4FF),
+    background = Color(0xFF080A0F),
+    onBackground = Color(0xFFF4F6FB),
+    surface = Color(0xFF13161D),
+    onSurface = Color(0xFFF4F6FB),
+    surfaceVariant = Color(0xFF1E222C),
+    onSurfaceVariant = Color(0xFFB4BAC7),
+    outlineVariant = Color(0xFF2F3440)
 )
 
 private val OneMEmuSwitchColors = darkColorScheme(
