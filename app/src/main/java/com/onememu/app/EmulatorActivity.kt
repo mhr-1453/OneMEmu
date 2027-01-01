@@ -719,7 +719,9 @@ class EmulatorActivity : AppCompatActivity() {
         rootView.addView(panel)
         menuPanel = panel
         setMenuPaused(true)
-        panel.post { firstMenuRow?.requestFocus() }
+        if (isTvDevice(this)) {
+            panel.post { firstMenuRow?.requestFocus() }
+        }
     }
 
     private fun hideMenuPanel() {
@@ -731,16 +733,21 @@ class EmulatorActivity : AppCompatActivity() {
     private fun setMenuPaused(paused: Boolean) {
         if (!running) return
         OnememuNative.nativeSetPaused(paused)
-        synchronized(audioLock) {
-            try {
-                if (paused) {
-                    audioTrack?.pause()
-                } else if (audioEnabled) {
-                    if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
-                    audioTrack?.play()
+        try {
+            loadExecutor.execute {
+                synchronized(audioLock) {
+                    try {
+                        if (paused) {
+                            audioTrack?.pause()
+                        } else if (audioEnabled) {
+                            if (audioTrack == null && audioRate > 0) setupAudioTrack(audioRate)
+                            audioTrack?.play()
+                        }
+                    } catch (_: Exception) {
+                    }
                 }
-            } catch (_: Exception) {
             }
+        } catch (_: Exception) {
         }
     }
 
