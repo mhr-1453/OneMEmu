@@ -654,15 +654,15 @@ class EmulatorActivity : AppCompatActivity() {
             }
             setPadding(
                 (18 * density).toInt(),
-                (16 * density).toInt(),
                 (18 * density).toInt(),
-                (10 * density).toInt()
+                (18 * density).toInt(),
+                (14 * density).toInt()
             )
-            elevation = 12f * density
+            elevation = 14f * density
             background = GradientDrawable().apply {
-                setColor(Color.rgb(20, 21, 27))
-                setStroke((1 * density).toInt().coerceAtLeast(1), Color.rgb(52, 55, 68))
-                cornerRadius = 24 * density
+                setColor(Color.rgb(16, 18, 24))
+                setStroke((1 * density).toInt().coerceAtLeast(1), Color.rgb(44, 48, 60))
+                cornerRadius = 26 * density
             }
         }
         val content = LinearLayout(this).apply {
@@ -689,16 +689,16 @@ class EmulatorActivity : AppCompatActivity() {
         titles.addView(
             TextView(this).apply {
                 text = text("Oyun Menüsü", "Game Menu")
-                setTextColor(Color.rgb(244, 246, 252))
-                textSize = 22f
+                setTextColor(Color.rgb(245, 247, 252))
+                textSize = 21f
                 setTypeface(typeface, Typeface.BOLD)
             }
         )
         titles.addView(
             TextView(this).apply {
                 text = File(romPath).nameWithoutExtension
-                setTextColor(Color.rgb(146, 153, 172))
-                textSize = 12f
+                setTextColor(Color.rgb(132, 139, 162))
+                textSize = 12.5f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, (2 * density).toInt(), 0, 0)
@@ -720,20 +720,21 @@ class EmulatorActivity : AppCompatActivity() {
         header.addView(titles)
         header.addView(close)
         content.addView(header)
-        addMenuSection(content, text("DURUM", "STATE"))
+addMenuSection(content, text("DURUM", "STATE"))
         addMenuItem(content, android.R.drawable.ic_menu_save, text("Kaydet", "Save")) { showStateSlots(true) }
         addMenuItem(content, android.R.drawable.ic_menu_revert, text("Yükle", "Load")) { showStateSlots(false) }
         addMenuSection(content, text("OYUN", "GAME"))
-        addMenuItem(content, android.R.drawable.ic_menu_close_clear_cancel, text("Çık", "Exit")) { finish() }
         addMenuItem(content, android.R.drawable.ic_menu_rotate, text("Yeniden başlat", "Restart")) {
             OnememuNative.nativeReset()
             toast(text("Oyun yeniden başlatıldı", "Game restarted"))
         }
+        addMenuItem(content, android.R.drawable.ic_menu_compass, text("Hileler", "Cheats")) { showCheats() }
+        addMenuItem(content, android.R.drawable.ic_menu_close_clear_cancel, text("Çık", "Exit")) { finish() }
         addMenuSection(content, text("AYARLAR", "SETTINGS"))
         addMenuToggle(content, android.R.drawable.ic_menu_set_as, text("Sesi Kapat", "Mute"), !audioEnabled) { muted ->
             setAudioMuted(muted)
         }
-        addMenuToggle(content, android.R.drawable.ic_media_ff, text("Hızlı-Ileri", "Fast-forward"), fastForward) { enabled ->
+        addMenuToggle(content, android.R.drawable.ic_media_ff, text("Hızlı İleri", "Fast-forward"), fastForward) { enabled ->
             fastForward = enabled
             OnememuNative.nativeSetFastForward(enabled)
             toast(if (enabled) text("Hızlı ileri açık", "Fast-forward on") else text("Hızlı ileri kapalı", "Fast-forward off"))
@@ -741,7 +742,6 @@ class EmulatorActivity : AppCompatActivity() {
         addMenuItem(content, android.R.drawable.ic_menu_info_details, text("Ayarlar", "Settings")) {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        addMenuItem(content, android.R.drawable.ic_menu_compass, text("Hileler", "Cheats")) { showCheats() }
         rootView.addView(panel)
         menuPanel = panel
         setMenuPaused(true)
@@ -826,11 +826,11 @@ class EmulatorActivity : AppCompatActivity() {
         parent.addView(
             TextView(this).apply {
                 text = label
-                setTextColor(Color.rgb(142, 149, 168))
-                textSize = 11f
-                letterSpacing = 0.12f
+                setTextColor(Color.rgb(126, 134, 156))
+                textSize = 10.5f
+                letterSpacing = 0.16f
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding((4 * density).toInt(), (10 * density).toInt(), 0, (6 * density).toInt())
+                setPadding((6 * density).toInt(), (12 * density).toInt(), 0, (8 * density).toInt())
             }
         )
     }
@@ -845,39 +845,52 @@ class EmulatorActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = (54 * density).toInt()
-            setPadding((14 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), (8 * density).toInt())
+            minimumHeight = (58 * density).toInt()
+            setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (6 * density).toInt() }
-            makeRowFocusable(this, Color.rgb(30, 32, 42), 16f)
+            ).apply { bottomMargin = (8 * density).toInt() }
+            makeRowFocusable(this, Color.rgb(24, 27, 35), 18f)
             if (firstMenuRow == null) firstMenuRow = this
         }
-        row.addView(
+        val iconBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                (38 * density).toInt(),
+                (38 * density).toInt()
+            ).apply { marginEnd = (14 * density).toInt() }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(34, 38, 49))
+                setStroke((1 * density).toInt().coerceAtLeast(1), Color.rgb(52, 56, 70))
+            }
+        }
+        iconBox.addView(
             ImageView(this).apply {
                 setImageResource(iconRes)
-                setColorFilter(Color.rgb(190, 196, 214))
-                layoutParams = LinearLayout.LayoutParams(
-                    (22 * density).toInt(),
-                    (22 * density).toInt()
-                ).apply { marginEnd = (14 * density).toInt() }
+                setColorFilter(Color.rgb(205, 212, 232))
+                layoutParams = FrameLayout.LayoutParams(
+                    (20 * density).toInt(),
+                    (20 * density).toInt(),
+                    Gravity.CENTER
+                )
             }
         )
+        row.addView(iconBox)
         row.addView(
             TextView(this).apply {
                 text = title
-                setTextColor(Color.rgb(242, 244, 250))
+                setTextColor(Color.rgb(243, 245, 251))
                 textSize = 16f
-                setTypeface(typeface, Typeface.BOLD)
+                setTypeface(typeface, Typeface.NORMAL)
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         row.addView(
             TextView(this).apply {
                 text = "\u203a"
-                setTextColor(Color.rgb(130, 137, 156))
-                textSize = 22f
+                setTextColor(Color.rgb(118, 126, 148))
+                textSize = 20f
                 setPadding((8 * density).toInt(), 0, 0, 0)
             }
         )
@@ -896,31 +909,44 @@ class EmulatorActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = (54 * density).toInt()
-            setPadding((14 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), (8 * density).toInt())
+            minimumHeight = (58 * density).toInt()
+            setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (6 * density).toInt() }
-            makeRowFocusable(this, Color.rgb(30, 32, 42), 16f)
+            ).apply { bottomMargin = (8 * density).toInt() }
+            makeRowFocusable(this, Color.rgb(24, 27, 35), 18f)
             if (firstMenuRow == null) firstMenuRow = this
         }
-        row.addView(
+        val iconBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                (38 * density).toInt(),
+                (38 * density).toInt()
+            ).apply { marginEnd = (14 * density).toInt() }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(34, 38, 49))
+                setStroke((1 * density).toInt().coerceAtLeast(1), Color.rgb(52, 56, 70))
+            }
+        }
+        iconBox.addView(
             ImageView(this).apply {
                 setImageResource(iconRes)
-                setColorFilter(Color.rgb(190, 196, 214))
-                layoutParams = LinearLayout.LayoutParams(
-                    (22 * density).toInt(),
-                    (22 * density).toInt()
-                ).apply { marginEnd = (14 * density).toInt() }
+                setColorFilter(Color.rgb(205, 212, 232))
+                layoutParams = FrameLayout.LayoutParams(
+                    (20 * density).toInt(),
+                    (20 * density).toInt(),
+                    Gravity.CENTER
+                )
             }
         )
+        row.addView(iconBox)
         row.addView(
             TextView(this).apply {
                 text = title
-                setTextColor(Color.rgb(242, 244, 250))
+                setTextColor(Color.rgb(243, 245, 251))
                 textSize = 16f
-                setTypeface(typeface, Typeface.BOLD)
+                setTypeface(typeface, Typeface.NORMAL)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
