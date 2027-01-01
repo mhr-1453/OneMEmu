@@ -52,6 +52,7 @@ import com.onememu.app.data.GameEntry
 import com.onememu.app.data.GameLibrary
 import com.onememu.app.data.ThumbnailStore
 import com.onememu.app.ui.OneMEmuTheme
+import com.onememu.app.ui.SettingsActivity
 import com.onememu.app.ui.syncLanguage
 import com.onememu.app.ui.text
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +74,12 @@ class TvHomeActivity : ComponentActivity() {
                             Intent(this, EmulatorActivity::class.java)
                                 .putExtra(EmulatorActivity.EXTRA_ROM_PATH, game.path)
                         )
+                    },
+                    onAddRom = {
+                        startActivity(Intent(this, TvFileBrowserActivity::class.java))
+                    },
+                    onSettings = {
+                        startActivity(Intent(this, SettingsActivity::class.java))
                     }
                 )
             }
@@ -87,7 +94,12 @@ class TvHomeActivity : ComponentActivity() {
 }
 
 @Composable
-private fun TvHomeScreen(games: List<GameEntry>, onPlay: (GameEntry) -> Unit) {
+private fun TvHomeScreen(
+    games: List<GameEntry>,
+    onPlay: (GameEntry) -> Unit,
+    onAddRom: () -> Unit,
+    onSettings: () -> Unit
+) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(games) {
         if (games.isNotEmpty()) {
@@ -123,13 +135,18 @@ private fun TvHomeScreen(games: List<GameEntry>, onPlay: (GameEntry) -> Unit) {
                 fontSize = 16.sp
             )
         }
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TvActionButton(text("ROM ekle", "Add ROMs"), onAddRom)
+            TvActionButton(text("Ayarlar", "Settings"), onSettings)
+        }
         Spacer(Modifier.height(24.dp))
         if (games.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text(
-                        "Telefonda OneMEmu'ya oyun ekle, burada görünsün.",
-                        "Add games to OneMEmu on your phone; they will appear here."
+                        "ROM ekle ile ROM klasörü seçebilirsin.",
+                        "Use Add ROMs to pick a ROM folder."
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 20.sp
@@ -226,5 +243,38 @@ private fun TvPoster(game: GameEntry, modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Bold
             )
         }
+    }
+}
+
+@Composable
+private fun TvActionButton(label: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(
+                if (focused) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .border(
+                BorderStroke(
+                    if (focused) 3.dp else 2.dp,
+                    if (focused) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant
+                ),
+                shape
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 14.dp)
+    ) {
+        Text(
+            label,
+            color = if (focused) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurface,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }

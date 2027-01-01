@@ -82,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onememu.app.CrashReportDialog
+import com.onememu.app.BuildConfig
 import com.onememu.app.QrScannerActivity
 import com.onememu.app.isTvDevice
 import com.onememu.app.data.AppLanguage
@@ -515,6 +516,7 @@ private fun ExternalDevicesSettings() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (BuildConfig.FLAVOR != "tv") {
         if (isTvDevice(context)) {
             SettingsCard(text("TV eşleştir", "Pair TV")) {
                 Text(
@@ -593,6 +595,7 @@ private fun ExternalDevicesSettings() {
                     )
                 }
             }
+        }
         }
         SettingsCard(text("Bluetooth gamepad", "Bluetooth gamepad")) {
             Text(
