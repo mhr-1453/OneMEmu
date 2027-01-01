@@ -63,8 +63,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -374,9 +372,10 @@ private fun RetroGameCard(
             )
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { event ->
-                val openActions = event.keyCode == KeyEvent.KEYCODE_MENU ||
-                    (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && event.nativeKeyEvent.repeatCount > 0)
-                if (event.type == KeyEventType.KeyDown && openActions) {
+                val native = event.nativeKeyEvent
+                val openActions = native.keyCode == android.view.KeyEvent.KEYCODE_MENU ||
+                    (native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER && native.repeatCount > 0)
+                if (native.action == android.view.KeyEvent.ACTION_DOWN && openActions) {
                     onLongClick()
                     true
                 } else {
