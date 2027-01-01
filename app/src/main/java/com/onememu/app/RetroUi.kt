@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -87,7 +88,7 @@ internal fun RetroHeader(title: String) {
         Text(
             title,
             color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 24.sp,
+            fontSize = 26.sp,
             fontWeight = FontWeight.Bold
         )
     }
@@ -240,7 +241,7 @@ private fun RetroSearchField(query: String, onQueryChange: (String) -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         placeholder = { Text(text("Oyun ara", "Search games")) },
         leadingIcon = {
-            Icon(Icons.Filled.Search, contentDescription = null)
+            Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
@@ -250,7 +251,7 @@ private fun RetroSearchField(query: String, onQueryChange: (String) -> Unit) {
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -284,7 +285,7 @@ private fun RetroHomeSections(
     ) {
         if (recents.isNotEmpty()) {
             item(key = "recent-header") {
-                RetroSectionHeader(text("SON OYNANAN OYUNLAR", "RECENTLY PLAYED GAMES"))
+                RetroSectionHeader(text("Son oynananlar", "Recently played"))
             }
             item(key = "recent-row") {
                 RetroGameRow(
@@ -319,28 +320,35 @@ private fun RetroSectionHeader(title: String, platform: Platform? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(width = 4.dp, height = 18.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(Modifier.width(10.dp))
         if (platform != null) {
-            ConsoleIcon(platform, Modifier.size(26.dp))
+            ConsoleIcon(platform, Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
         }
         Text(
             title,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
         )
     }
 }
 
 private fun platformTitle(platform: Platform): String = when (platform) {
-    Platform.NES -> "NINTENDO NES"
-    Platform.SNES -> "NINTENDO SNES"
-    Platform.GB -> "GAME BOY"
-    Platform.GBC -> "GAME BOY COLOR"
-    Platform.GBA -> "GAME BOY ADVANCE"
+    Platform.NES -> "Nintendo NES"
+    Platform.SNES -> "Nintendo SNES"
+    Platform.GB -> "Game Boy"
+    Platform.GBC -> "Game Boy Color"
+    Platform.GBA -> "Game Boy Advance"
 }
 
 @Composable
@@ -379,14 +387,15 @@ private fun RetroGameCard(
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .shadow(8.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(
                 BorderStroke(
                     if (focused) 2.dp else 1.dp,
                     if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.06f)
                 ),
-                RoundedCornerShape(12.dp)
+                RoundedCornerShape(18.dp)
             )
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { event ->
@@ -458,14 +467,15 @@ private fun RetroSeeAllCard(count: Int, onClick: () -> Unit) {
         modifier = Modifier
             .width(132.dp)
             .height(176.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .shadow(8.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(
                 BorderStroke(
                     if (focused) 2.dp else 1.dp,
                     if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.06f)
                 ),
-                RoundedCornerShape(12.dp)
+                RoundedCornerShape(18.dp)
             )
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick),
@@ -660,14 +670,14 @@ private fun RetroNavIcon(
     focusRequester: FocusRequester? = null
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
-    Box(
+    val shape = RoundedCornerShape(16.dp)
+    Column(
         modifier = Modifier
-            .size(48.dp)
+            .width(68.dp)
             .clip(shape)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .background(
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else Color.Transparent
             )
             .then(
@@ -681,14 +691,26 @@ private fun RetroNavIcon(
                 }
             )
             .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Icon(
             icon,
             contentDescription = label,
             tint = if (selected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
     }
 }
