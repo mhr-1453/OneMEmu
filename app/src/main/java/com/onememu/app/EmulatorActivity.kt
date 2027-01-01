@@ -47,6 +47,7 @@ import com.onememu.app.data.GamepadSkin
 import com.onememu.app.data.Platform
 import com.onememu.app.data.RetroArchShader
 import com.onememu.app.data.Settings
+import com.onememu.app.data.TvPairingManager
 import com.onememu.app.ui.SettingsActivity
 import com.onememu.app.ui.syncLanguage
 import com.onememu.app.ui.text
@@ -153,6 +154,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private var touchMask = 0
     private var physicalMask = 0
+    private var remoteMask = 0
     private val pressedGamepadKeys = mutableSetOf<Int>()
 
     @Volatile
@@ -261,7 +263,7 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun updateJoypad() {
-        if (running) OnememuNative.nativeSetJoypad(0, touchMask or physicalMask)
+        if (running) OnememuNative.nativeSetJoypad(0, touchMask or physicalMask or remoteMask)
     }
 
     private fun updatePhysicalMask() {
@@ -356,6 +358,12 @@ class EmulatorActivity : AppCompatActivity() {
         controller.onMaskChange = { mask ->
             touchMask = mask
             updateJoypad()
+        }
+        TvPairingManager.maskListener = { mask ->
+            runOnUiThread {
+                remoteMask = mask
+                updateJoypad()
+            }
         }
 
         val menuButton = ImageButton(this).apply {
@@ -1489,6 +1497,7 @@ class EmulatorActivity : AppCompatActivity() {
             framesEnabled = surfaceReady && !destroyed
         }
         OnememuNative.nativeSetPaused(false)
+        updateJoypad()
         if (running) {
             synchronized(audioLock) {
                 if (audioEnabled) {
@@ -1515,6 +1524,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         destroyed = true
+        TvPairingManager.maskListener = null
         resetFrames()
         if (::surfaceView.isInitialized) surfaceView.onPause()
         if (running) {

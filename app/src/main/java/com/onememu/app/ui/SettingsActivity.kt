@@ -1,10 +1,13 @@
 package com.onememu.app.ui
 
 import android.Manifest
+import android.app.Activity
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +19,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,7 +32,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,23 +64,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.onememu.app.CrashReportDialog
+import com.onememu.app.QrScannerActivity
 import com.onememu.app.isTvDevice
 import com.onememu.app.data.AppLanguage
 import com.onememu.app.data.AppTheme
 import com.onememu.app.data.GamepadSkin
+import com.onememu.app.data.Platform
 import com.onememu.app.data.RetroArchShader
 import com.onememu.app.data.Settings
+import com.onememu.app.data.TvPairingManager
+import com.onememu.app.view.TouchControllerView
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsActivity : ComponentActivity() {
     private val themeState = mutableStateOf(AppTheme.ONEMEMU)
@@ -471,12 +490,116 @@ private fun ExternalDevicesSettings() {
     val context = LocalContext.current
     var bluetoothDevices by remember { mutableStateOf(bondedBluetoothDevices(context)) }
     var usbDevices by remember { mutableStateOf(usbDeviceNames(context)) }
+    val scope = rememberCoroutineScope()
+    var pairedInfo by remember { mutableStateOf(TvPairingManager.connectedInfo) }
+    var hostingInfo by remember { mutableStateOf(TvPairingManager.currentServerInfo()) }
+    var pairingMessage by remember { mutableStateOf<String?>(null) }
     val bluetoothPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) bluetoothDevices = bondedBluetoothDevices(context)
     }
+    val qrLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val payload = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_PAYLOAD)
+        if (result.resultCode == Activity.RESULT_OK && payload != null) {
+            scope.launch {
+                val info = withContext(Dispatchers.IO) { TvPairingManager.parsePayload(payload) }
+                if (info == null) {
+                    pairingMessage = text("Geçersiz TV QR kodu", "Invalid TV QR code")
+                    return@launch
+                }
+                val connected = withContext(Dispatchers.IO) { TvPairingManager.connect(info) }
+                pairedInfo = if (connected) info else null
+                pairingMessage = if (connected) {
+                    text("TV’ye bağlanıldı. Klasik gamepad hazır.", "Connected to TV. Classic gamepad is ready.")
+                } else {
+                    text("TV’ye bağlanılamadı.", "Could not connect to TV.")
+                }
+            }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (isTvDevice(context)) {
+            SettingsCard(text("TV eşleştir", "Pair TV")) {
+                Text(
+                    text("Telefon, bu TV’nin QR kodunu tarayarak klasik oyun kolu olabilir.", "Your phone can scan this TV’s QR code to become a classic gamepad."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                Button(onClick = {
+                    scope.launch {
+                        if (TvPairingManager.isServerRunning()) {
+                            withContext(Dispatchers.IO) { TvPairingManager.stopServer() }
+                            hostingInfo = null
+                            pairingMessage = text("Eşleştirme durduruldu", "Pairing stopped")
+                        } else {
+                            try {
+                                hostingInfo = withContext(Dispatchers.IO) { TvPairingManager.startServer() }
+                                pairingMessage = text("TV QR kodu hazır", "TV QR code is ready")
+                            } catch (error: Exception) {
+                                pairingMessage = error.message ?: text("Eşleştirme başlatılamadı", "Could not start pairing")
+                            }
+                        }
+                    }
+                }) {
+                    Text(
+                        if (hostingInfo != null) text("Eşleştirmeyi durdur", "Stop pairing")
+                        else text("TV eşleştir", "Pair TV")
+                    )
+                }
+                hostingInfo?.let { info ->
+                    QrCodeImage(info.payload())
+                    Text(
+                        text("Telefonda Bağlı cihazlar > TV QR kodu tara seçeneğini kullan.", "On your phone, open Connected devices > Scan TV QR code."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                }
+                pairingMessage?.let {
+                    Text(it, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                }
+            }
+        } else {
+            SettingsCard(text("TV oyun kolu", "TV gamepad")) {
+                Text(
+                    text("TV’nin QR kodunu tarayarak telefonu klasik oyun koluna çevir.", "Scan the TV’s QR code to turn this phone into a classic gamepad."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                Button(onClick = {
+                    qrLauncher.launch(Intent(context, QrScannerActivity::class.java))
+                }) {
+                    Text(text("TV QR kodu tara", "Scan TV QR code"))
+                }
+                pairingMessage?.let {
+                    Text(it, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                }
+                pairedInfo?.let { info ->
+                    Text(
+                        text("Klasik gamepad bağlı: ${info.host}", "Classic gamepad connected: ${info.host}"),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.sp
+                    )
+                    AndroidView(
+                        factory = { ctx ->
+                            TouchControllerView(ctx).apply {
+                                skin = GamepadSkin.CLASSIC
+                                platform = Platform.NES
+                                hapticsEnabled = false
+                                onMaskChange = { mask -> TvPairingManager.sendMask(mask) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(420.dp),
+                        onReset = {
+                            it.onMaskChange = null
+                            TvPairingManager.sendMask(0)
+                        }
+                    )
+                }
+            }
+        }
         SettingsCard(text("Bluetooth gamepad", "Bluetooth gamepad")) {
             Text(
                 text("Bluetooth gamepad'i eşleştirmek için sistemin Bluetooth ayarlarını açabilirsin.", "You can open system Bluetooth settings to pair a Bluetooth gamepad."),
@@ -529,6 +652,35 @@ private fun ExternalDevicesSettings() {
                 fontSize = 13.sp
             )
         }
+    }
+}
+
+@Composable
+private fun QrCodeImage(payload: String) {
+    val bitmap = remember(payload) { createQrBitmap(payload) }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = text("TV eşleştirme QR kodu", "TV pairing QR code"),
+            modifier = Modifier
+                .size(220.dp)
+                .background(Color.White)
+                .padding(8.dp)
+        )
+    }
+}
+
+private fun createQrBitmap(payload: String): Bitmap? {
+    return try {
+        val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 512, 512)
+        val pixels = IntArray(512 * 512) { index ->
+            val x = index % 512
+            val y = index / 512
+            if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE
+        }
+        Bitmap.createBitmap(pixels, 512, 512, Bitmap.Config.ARGB_8888)
+    } catch (_: Exception) {
+        null
     }
 }
 
