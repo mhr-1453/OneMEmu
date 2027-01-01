@@ -490,6 +490,7 @@ private fun LanguageSettings() {
 @Composable
 private fun ExternalDevicesSettings() {
     val context = LocalContext.current
+    val tvVariant = BuildConfig.FLAVOR == "tv"
     var bluetoothDevices by remember { mutableStateOf(bondedBluetoothDevices(context)) }
     var usbDevices by remember { mutableStateOf(usbDeviceNames(context)) }
     val scope = rememberCoroutineScope()
@@ -523,8 +524,10 @@ private fun ExternalDevicesSettings() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (isTvDevice(context)) {
-            SettingsCard(text("TV eşleştir", "Pair TV")) {
+        if (isTvDevice(context) || tvVariant) {
+            SettingsCard(
+                if (tvVariant) text("TV QR kodu", "TV QR code") else text("TV eşleştir", "Pair TV")
+            ) {
                 Text(
                     text("Telefon, bu TV’nin QR kodunu tarayarak klasik oyun kolu olabilir.", "Your phone can scan this TV’s QR code to become a classic gamepad."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -547,8 +550,12 @@ private fun ExternalDevicesSettings() {
                     }
                 }) {
                     Text(
-                        if (hostingInfo != null) text("Eşleştirmeyi durdur", "Stop pairing")
-                        else text("TV eşleştir", "Pair TV")
+                        when {
+                            tvVariant && hostingInfo != null -> text("QR kodunu gizle", "Hide QR code")
+                            tvVariant -> text("QR kod göster", "Show QR code")
+                            hostingInfo != null -> text("Eşleştirmeyi durdur", "Stop pairing")
+                            else -> text("TV eşleştir", "Pair TV")
+                        }
                     )
                 }
                 hostingInfo?.let { info ->
