@@ -112,6 +112,7 @@ class TouchControllerView @JvmOverloads constructor(
     private var faceButtons: List<FaceButton> = emptyList()
     private var viewWidth = 0
     private var viewHeight = 0
+    private val density = resources.displayMetrics.density
 
     private val faceLayout: FaceLayout
         get() = when (platform) {
@@ -341,45 +342,63 @@ class TouchControllerView @JvmOverloads constructor(
         val half = dpadThick / 2f
         val rr = half * 0.9f
         val styled = neon
-        fillPaint.color = if (styled) 0xB3111827.toInt() else TRANSLUCENT_FILL.toInt()
-        strokePaint.color = if (styled) accentColor else 0x99FFFFFF.toInt()
-        if (skin == GamepadSkin.CLASSIC) {
-            canvas.drawCircle(dpadCx, dpadCy, dpadR, fillPaint)
-            canvas.drawCircle(dpadCx, dpadCy, dpadR, strokePaint)
-        } else {
+        if (!styled) {
+            // Dark, readable pad so the D-pad stays visible on bright games.
+            fillPaint.color = 0xCC0C0E14.toInt()
+            canvas.drawCircle(dpadCx, dpadCy, dpadR * 1.04f, fillPaint)
+            strokePaint.color = 0xCCFFFFFF.toInt()
+            canvas.drawCircle(dpadCx, dpadCy, dpadR * 1.04f, strokePaint)
+            fillPaint.color = 0xE61D2130.toInt()
+            strokePaint.color = 0xF2FFFFFF.toInt()
             canvas.drawRoundRect(dpadHorizontal, rr, rr, strokePaint)
             canvas.drawRoundRect(dpadVertical, rr, rr, strokePaint)
             canvas.drawRoundRect(dpadHorizontal, rr, rr, fillPaint)
             canvas.drawRoundRect(dpadVertical, rr, rr, fillPaint)
+            fillPaint.color = 0xFF30364A.toInt()
+            canvas.drawCircle(dpadCx, dpadCy, dpadThick * 0.20f, fillPaint)
+        } else {
+            fillPaint.color = 0xB3111827.toInt()
+            strokePaint.color = accentColor
+            canvas.drawRoundRect(dpadHorizontal, rr, rr, strokePaint)
+            canvas.drawRoundRect(dpadVertical, rr, rr, strokePaint)
+            canvas.drawRoundRect(dpadHorizontal, rr, rr, fillPaint)
+            canvas.drawRoundRect(dpadVertical, rr, rr, fillPaint)
+            fillPaint.color = accentColor
+            canvas.drawCircle(dpadCx, dpadCy, dpadThick * 0.22f, fillPaint)
         }
         drawArrow(canvas, 0f, -1f, BTN_UP)
         drawArrow(canvas, 0f, 1f, BTN_DOWN)
         drawArrow(canvas, -1f, 0f, BTN_LEFT)
         drawArrow(canvas, 1f, 0f, BTN_RIGHT)
-        if (styled) {
-            fillPaint.color = accentColor
-            canvas.drawCircle(dpadCx, dpadCy, dpadThick * 0.22f, fillPaint)
-        }
     }
 
     private fun drawArrow(canvas: Canvas, dx: Float, dy: Float, id: Int) {
-        val tipX = dpadCx + dx * dpadR * 0.66f
-        val tipY = dpadCy + dy * dpadR * 0.66f
-        val baseX = dpadCx + dx * dpadR * 0.28f
-        val baseY = dpadCy + dy * dpadR * 0.28f
-        val px = -dy * dpadThick * 0.26f
-        val py = dx * dpadThick * 0.26f
+        val tipX = dpadCx + dx * dpadR * 0.72f
+        val tipY = dpadCy + dy * dpadR * 0.72f
+        val baseX = dpadCx + dx * dpadR * 0.30f
+        val baseY = dpadCy + dy * dpadR * 0.30f
+        val px = -dy * dpadThick * 0.30f
+        val py = dx * dpadThick * 0.30f
+        val pressed = id in pressedIds
+        if (pressed) {
+            fillPaint.color = if (neon) 0x55BFF736.toInt() else 0x66BFF736.toInt()
+            canvas.drawCircle(
+                dpadCx + dx * dpadR * 0.62f,
+                dpadCy + dy * dpadR * 0.62f,
+                dpadThick * 0.62f,
+                fillPaint
+            )
+        }
         arrowPath.reset()
         arrowPath.moveTo(tipX, tipY)
         arrowPath.lineTo(baseX + px, baseY + py)
         arrowPath.lineTo(baseX - px, baseY - py)
         arrowPath.close()
-        val styled = neon
         fillPaint.color = when {
-            id in pressedIds && styled -> accentColor
-            id in pressedIds -> 0xAAFFFFFF.toInt()
-            styled -> 0xFFB8C3D6.toInt()
-            else -> 0x66FFFFFF.toInt()
+            pressed && neon -> accentColor
+            pressed -> 0xFFBFF736.toInt()
+            neon -> 0xFFB8C3D6.toInt()
+            else -> 0xF2FFFFFF.toInt()
         }
         canvas.drawPath(arrowPath, fillPaint)
     }
@@ -391,21 +410,20 @@ class TouchControllerView @JvmOverloads constructor(
             canvas.drawCircle(cx, cy, abxyR + abxyR * 0.14f, fillPaint)
         }
         fillPaint.color = when {
-            pressed && neon -> color
-            pressed -> 0xB3FFFFFF.toInt()
+            pressed -> color
             neon -> 0xB3111827.toInt()
-            else -> TRANSLUCENT_FILL.toInt()
+            else -> 0xCC141824.toInt()
         }
         canvas.drawCircle(cx, cy, abxyR, fillPaint)
         strokePaint.color = when {
             pressed -> Color.WHITE
-            neon -> color
-            else -> 0x99FFFFFF.toInt()
+            else -> color
         }
+        strokePaint.strokeWidth = 3.5f * density
         canvas.drawCircle(cx, cy, abxyR, strokePaint)
+        strokePaint.strokeWidth = 3f * density
         textPaint.color = when {
             pressed -> 0xFF16161E.toInt()
-            neon -> Color.WHITE
             else -> color
         }
         val ty = cy - (textPaint.ascent() + textPaint.descent()) / 2f
@@ -419,10 +437,14 @@ class TouchControllerView @JvmOverloads constructor(
             pressed && neon -> accentColor
             pressed -> 0xB3FFFFFF.toInt()
             neon -> 0xB3111827.toInt()
-            else -> 0x40000000.toInt()
+            else -> 0xB80C0E14.toInt()
         }
         canvas.drawRoundRect(rect, rr, rr, fillPaint)
-        strokePaint.color = if (neon) accentColor else 0x99FFFFFF.toInt()
+        strokePaint.color = when {
+            neon -> accentColor
+            pressed -> 0xFFBFF736.toInt()
+            else -> 0xCCFFFFFF.toInt()
+        }
         canvas.drawRoundRect(rect, rr, rr, strokePaint)
         textPaint.color = if (pressed) 0xFF16161E.toInt() else Color.WHITE
         val ty = rect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
@@ -436,10 +458,14 @@ class TouchControllerView @JvmOverloads constructor(
             pressed && neon -> accentColor
             pressed -> 0xB3FFFFFF.toInt()
             neon -> 0xB3111827.toInt()
-            else -> 0x40000000.toInt()
+            else -> 0xB80C0E14.toInt()
         }
         canvas.drawRoundRect(rect, rr, rr, fillPaint)
-        strokePaint.color = if (neon) accentColor else 0x99FFFFFF.toInt()
+        strokePaint.color = when {
+            neon -> accentColor
+            pressed -> 0xFFBFF736.toInt()
+            else -> 0xCCFFFFFF.toInt()
+        }
         canvas.drawRoundRect(rect, rr, rr, strokePaint)
         textPaint.color = if (pressed) 0xFF16161E.toInt() else Color.WHITE
         val ty = rect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
@@ -488,14 +514,11 @@ class TouchControllerView @JvmOverloads constructor(
     }
 
     private fun isDpadHit(x: Float, y: Float): Boolean {
-        val dx = abs(x - dpadCx)
-        val dy = abs(y - dpadCy)
-        if (skin == GamepadSkin.CLASSIC) {
-            return hypot(dx, dy) <= dpadR * 1.08f
-        }
-        val halfThickness = dpadThick / 2f
-        return (dx <= dpadR && dy <= halfThickness) ||
-            (dy <= dpadR && dx <= halfThickness)
+        val dx = x - dpadCx
+        val dy = y - dpadCy
+        // The whole round pad is a hit target. Corners count as diagonal
+        // presses, so the D-pad is forgiving and easy to use on a touchscreen.
+        return hypot(dx, dy) <= dpadR * 1.06f
     }
 
     private fun assign(pointerId: Int, x: Float, y: Float) {
@@ -546,15 +569,16 @@ class TouchControllerView @JvmOverloads constructor(
     private fun dpadIdsFor(x: Float, y: Float): IntArray {
         val dx = x - dpadCx
         val dy = y - dpadCy
-        if (isDpadHit(x, y)) {
-            if (hypot(dx, dy) < dpadR * 0.18f) return IntArray(0)
-            return if (abs(dx) > abs(dy)) {
-                if (dx > 0f) intArrayOf(BTN_RIGHT) else intArrayOf(BTN_LEFT)
-            } else {
-                if (dy > 0f) intArrayOf(BTN_DOWN) else intArrayOf(BTN_UP)
-            }
-        }
-        return IntArray(0)
+        if (!isDpadHit(x, y)) return IntArray(0)
+        if (hypot(dx, dy) < dpadR * 0.16f) return IntArray(0)
+        val ax = abs(dx)
+        val ay = abs(dy)
+        val ids = ArrayList<Int>(2)
+        // Allow diagonal presses: near the cardinal axes only one direction
+        // fires, at the corners two directions fire together.
+        if (ax > ay * 0.45f) ids.add(if (dx > 0f) BTN_RIGHT else BTN_LEFT)
+        if (ay > ax * 0.45f) ids.add(if (dy > 0f) BTN_DOWN else BTN_UP)
+        return ids.toIntArray()
     }
 
     private fun press(id: Int) {
