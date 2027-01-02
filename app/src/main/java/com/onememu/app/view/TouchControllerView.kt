@@ -100,7 +100,7 @@ class TouchControllerView @JvmOverloads constructor(
         return null
     }
 
-    private enum class FaceLayout { DIAMOND, NES, SNES, GAMEBOY, GBC, GBA }
+    private enum class FaceLayout { DIAMOND, NES, GAMEBOY, GBC, GBA }
 
     private data class FaceButton(
         val label: String,
@@ -118,7 +118,6 @@ class TouchControllerView @JvmOverloads constructor(
     private val faceLayout: FaceLayout
         get() = when (platform) {
             Platform.NES -> FaceLayout.NES
-            Platform.SNES -> FaceLayout.SNES
             Platform.GB -> FaceLayout.GAMEBOY
             Platform.GBC -> FaceLayout.GBC
             Platform.GBA -> FaceLayout.GBA
@@ -126,7 +125,7 @@ class TouchControllerView @JvmOverloads constructor(
         }
 
     private val showShoulders: Boolean
-        get() = faceLayout == FaceLayout.DIAMOND || faceLayout == FaceLayout.SNES || faceLayout == FaceLayout.GBA
+        get() = faceLayout == FaceLayout.DIAMOND || faceLayout == FaceLayout.GBA
 
     private val neon: Boolean
         get() = skin == GamepadSkin.NEON
@@ -173,7 +172,6 @@ class TouchControllerView @JvmOverloads constructor(
     private val dpadDown = RectF()
     private val dpadLeft = RectF()
     private val dpadRight = RectF()
-    private val dpadCenter = RectF()
     private val arrowPath = Path()
 
     // Paints
@@ -286,26 +284,25 @@ class TouchControllerView @JvmOverloads constructor(
         dpadHorizontal.set(dpadCx - dpadR, dpadCy - half, dpadCx + dpadR, dpadCy + half)
         dpadVertical.set(dpadCx - half, dpadCy - dpadR, dpadCx + half, dpadCy + dpadR)
         val squareOffset = dpadR * 0.62f
-        val centerHalf = half * 0.65f
+        val verticalHalfWidth = dpadThick * 0.35f
+        val verticalHalfHeight = dpadThick * 0.65f
+        val horizontalHalfWidth = dpadThick * 0.65f
+        val horizontalHalfHeight = dpadThick * 0.35f
         dpadUp.set(
-            dpadCx - half, dpadCy - squareOffset - half,
-            dpadCx + half, dpadCy - squareOffset + half
+            dpadCx - verticalHalfWidth, dpadCy - squareOffset - verticalHalfHeight,
+            dpadCx + verticalHalfWidth, dpadCy - squareOffset + verticalHalfHeight
         )
         dpadDown.set(
-            dpadCx - half, dpadCy + squareOffset - half,
-            dpadCx + half, dpadCy + squareOffset + half
+            dpadCx - verticalHalfWidth, dpadCy + squareOffset - verticalHalfHeight,
+            dpadCx + verticalHalfWidth, dpadCy + squareOffset + verticalHalfHeight
         )
         dpadLeft.set(
-            dpadCx - squareOffset - half, dpadCy - half,
-            dpadCx - squareOffset + half, dpadCy + half
+            dpadCx - squareOffset - horizontalHalfWidth, dpadCy - horizontalHalfHeight,
+            dpadCx - squareOffset + horizontalHalfWidth, dpadCy + horizontalHalfHeight
         )
         dpadRight.set(
-            dpadCx + squareOffset - half, dpadCy - half,
-            dpadCx + squareOffset + half, dpadCy + half
-        )
-        dpadCenter.set(
-            dpadCx - centerHalf, dpadCy - centerHalf,
-            dpadCx + centerHalf, dpadCy + centerHalf
+            dpadCx + squareOffset - horizontalHalfWidth, dpadCy - horizontalHalfHeight,
+            dpadCx + squareOffset + horizontalHalfWidth, dpadCy + horizontalHalfHeight
         )
         textPaint.textSize = 10f * u
         strokePaint.strokeWidth = 3f * u
@@ -320,12 +317,6 @@ class TouchControllerView @JvmOverloads constructor(
             FaceLayout.NES -> listOf(
                 FaceButton("B", BTN_B, abxyCx - abxyOff * 0.55f, abxyCy + abxyOff * 0.35f, buttonColor("B", 0xFFF2F4FA.toInt())),
                 FaceButton("A", BTN_A, abxyCx + abxyOff * 0.55f, abxyCy - abxyOff * 0.35f, buttonColor("A", 0xFFE4573C.toInt()))
-            )
-            FaceLayout.SNES -> listOf(
-                FaceButton("X", BTN_X, abxyCx - abxyOff * 0.55f, abxyCy - abxyOff * 0.35f, buttonColor("X", 0xFF5B9BFF.toInt())),
-                FaceButton("Y", BTN_Y, abxyCx - abxyOff * 0.55f, abxyCy + abxyOff * 0.35f, buttonColor("Y", 0xFF54D176.toInt())),
-                FaceButton("A", BTN_A, abxyCx + abxyOff * 0.55f, abxyCy - abxyOff * 0.35f, buttonColor("A", 0xFFE4573C.toInt())),
-                FaceButton("B", BTN_B, abxyCx + abxyOff * 0.55f, abxyCy + abxyOff * 0.35f, buttonColor("B", 0xFFFFC93C.toInt()))
             )
             FaceLayout.GAMEBOY -> listOf(
                 FaceButton("B", BTN_B, abxyCx - abxyOff * 0.45f, abxyCy + abxyOff * 0.45f, buttonColor("B", 0xFF35B5AC.toInt())),
@@ -435,11 +426,6 @@ class TouchControllerView @JvmOverloads constructor(
         drawSquareButton(canvas, dpadDown, 0f, 1f, BTN_DOWN)
         drawSquareButton(canvas, dpadLeft, -1f, 0f, BTN_LEFT)
         drawSquareButton(canvas, dpadRight, 1f, 0f, BTN_RIGHT)
-        fillPaint.color = 0xFF30364A.toInt()
-        canvas.drawRect(dpadCenter, fillPaint)
-        strokePaint.color = 0xF2FFFFFF.toInt()
-        strokePaint.strokeWidth = 2f * density
-        canvas.drawRect(dpadCenter, strokePaint)
     }
 
     private fun drawSquareButton(canvas: Canvas, rect: RectF, dx: Float, dy: Float, id: Int) {
@@ -616,8 +602,7 @@ class TouchControllerView @JvmOverloads constructor(
     private fun isDpadHit(x: Float, y: Float): Boolean {
         if (squareDpad) {
             return dpadUp.contains(x, y) || dpadDown.contains(x, y) ||
-                dpadLeft.contains(x, y) || dpadRight.contains(x, y) ||
-                dpadCenter.contains(x, y)
+                dpadLeft.contains(x, y) || dpadRight.contains(x, y)
         }
         val dx = x - dpadCx
         val dy = y - dpadCy
