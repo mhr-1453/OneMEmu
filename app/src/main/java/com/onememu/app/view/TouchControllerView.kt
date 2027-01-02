@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Region as AndroidRegion
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
@@ -172,6 +173,15 @@ class TouchControllerView @JvmOverloads constructor(
     private val dpadDown = RectF()
     private val dpadLeft = RectF()
     private val dpadRight = RectF()
+    private val dpadUpPath = Path()
+    private val dpadDownPath = Path()
+    private val dpadLeftPath = Path()
+    private val dpadRightPath = Path()
+    private val dpadUpHit = AndroidRegion()
+    private val dpadDownHit = AndroidRegion()
+    private val dpadLeftHit = AndroidRegion()
+    private val dpadRightHit = AndroidRegion()
+    private val dpadHitClip = AndroidRegion()
     private val arrowPath = Path()
 
     // Paints
@@ -236,16 +246,24 @@ class TouchControllerView @JvmOverloads constructor(
         val classicPortrait = portrait && classic
         val classicPortraitShift = if (classicPortrait) 40f * u else 0f
         val bottomOffset = (if (portrait) 70f * u else 30f * u) + classicPortraitShift
-        val sideOffset = if (portrait) 20f * u else 42f * u
-        val dpadMargin = if (portrait) 30f * u else 42f * u
+        val sideOffset = when {
+            classicPortrait -> 12f * u
+            portrait -> 20f * u
+            else -> 42f * u
+        }
+        val dpadMargin = when {
+            classicPortrait -> 24f * u
+            portrait -> 30f * u
+            else -> 42f * u
+        }
 
         dpadR = when {
-            classicPortrait -> 74f * u
+            classicPortrait -> 68f * u
             classic -> 68f * u
             else -> 64f * u
         }
         dpadThick = when {
-            classicPortrait -> 36f * u
+            classicPortrait -> 38f * u
             classic -> 34f * u
             else -> 30f * u
         }
@@ -253,12 +271,12 @@ class TouchControllerView @JvmOverloads constructor(
         dpadCy = fh - dpadR - bottomOffset
 
         abxyR = when {
-            classicPortrait -> 32f * u
+            classicPortrait -> 30f * u
             classic -> 35f * u
             else -> 32f * u
         }
         abxyOff = when {
-            classicPortrait -> 56f * u
+            classicPortrait -> 50f * u
             classic -> 62f * u
             portrait -> 48f * u
             else -> 58f * u
@@ -283,26 +301,52 @@ class TouchControllerView @JvmOverloads constructor(
         val half = dpadThick / 2f
         dpadHorizontal.set(dpadCx - dpadR, dpadCy - half, dpadCx + dpadR, dpadCy + half)
         dpadVertical.set(dpadCx - half, dpadCy - dpadR, dpadCx + half, dpadCy + dpadR)
-        val squareOffset = dpadR * 0.62f
-        val verticalHalfWidth = dpadThick * 0.35f
-        val verticalHalfHeight = dpadThick * 0.65f
-        val horizontalHalfWidth = dpadThick * 0.65f
-        val horizontalHalfHeight = dpadThick * 0.35f
-        dpadUp.set(
-            dpadCx - verticalHalfWidth, dpadCy - squareOffset - verticalHalfHeight,
-            dpadCx + verticalHalfWidth, dpadCy - squareOffset + verticalHalfHeight
+        val innerGap = dpadThick * 0.20f
+        val pointDepth = dpadThick * 0.42f
+        dpadUp.set(dpadCx - half, dpadCy - dpadR, dpadCx + half, dpadCy - innerGap)
+        dpadDown.set(dpadCx - half, dpadCy + innerGap, dpadCx + half, dpadCy + dpadR)
+        dpadLeft.set(dpadCx - dpadR, dpadCy - half, dpadCx - innerGap, dpadCy + half)
+        dpadRight.set(dpadCx + innerGap, dpadCy - half, dpadCx + dpadR, dpadCy + half)
+        dpadHitClip.set(0, 0, viewWidth, viewHeight)
+        setDpadButton(
+            dpadUpPath, dpadUpHit, dpadHitClip,
+            floatArrayOf(
+                dpadCx - half, dpadCy - dpadR,
+                dpadCx + half, dpadCy - dpadR,
+                dpadCx + half, dpadCy - innerGap - pointDepth,
+                dpadCx, dpadCy - innerGap,
+                dpadCx - half, dpadCy - innerGap - pointDepth
+            )
         )
-        dpadDown.set(
-            dpadCx - verticalHalfWidth, dpadCy + squareOffset - verticalHalfHeight,
-            dpadCx + verticalHalfWidth, dpadCy + squareOffset + verticalHalfHeight
+        setDpadButton(
+            dpadDownPath, dpadDownHit, dpadHitClip,
+            floatArrayOf(
+                dpadCx - half, dpadCy + dpadR,
+                dpadCx + half, dpadCy + dpadR,
+                dpadCx + half, dpadCy + innerGap + pointDepth,
+                dpadCx, dpadCy + innerGap,
+                dpadCx - half, dpadCy + innerGap + pointDepth
+            )
         )
-        dpadLeft.set(
-            dpadCx - squareOffset - horizontalHalfWidth, dpadCy - horizontalHalfHeight,
-            dpadCx - squareOffset + horizontalHalfWidth, dpadCy + horizontalHalfHeight
+        setDpadButton(
+            dpadLeftPath, dpadLeftHit, dpadHitClip,
+            floatArrayOf(
+                dpadCx - dpadR, dpadCy - half,
+                dpadCx - dpadR, dpadCy + half,
+                dpadCx - innerGap - pointDepth, dpadCy + half,
+                dpadCx - innerGap, dpadCy,
+                dpadCx - innerGap - pointDepth, dpadCy - half
+            )
         )
-        dpadRight.set(
-            dpadCx + squareOffset - horizontalHalfWidth, dpadCy - horizontalHalfHeight,
-            dpadCx + squareOffset + horizontalHalfWidth, dpadCy + horizontalHalfHeight
+        setDpadButton(
+            dpadRightPath, dpadRightHit, dpadHitClip,
+            floatArrayOf(
+                dpadCx + dpadR, dpadCy - half,
+                dpadCx + dpadR, dpadCy + half,
+                dpadCx + innerGap + pointDepth, dpadCy + half,
+                dpadCx + innerGap, dpadCy,
+                dpadCx + innerGap + pointDepth, dpadCy - half
+            )
         )
         textPaint.textSize = 10f * u
         strokePaint.strokeWidth = 3f * u
@@ -422,19 +466,19 @@ class TouchControllerView @JvmOverloads constructor(
     }
 
     private fun drawSquareDpad(canvas: Canvas) {
-        drawSquareButton(canvas, dpadUp, 0f, -1f, BTN_UP)
-        drawSquareButton(canvas, dpadDown, 0f, 1f, BTN_DOWN)
-        drawSquareButton(canvas, dpadLeft, -1f, 0f, BTN_LEFT)
-        drawSquareButton(canvas, dpadRight, 1f, 0f, BTN_RIGHT)
+        drawSquareButton(canvas, dpadUp, dpadUpPath, 0f, -1f, BTN_UP)
+        drawSquareButton(canvas, dpadDown, dpadDownPath, 0f, 1f, BTN_DOWN)
+        drawSquareButton(canvas, dpadLeft, dpadLeftPath, -1f, 0f, BTN_LEFT)
+        drawSquareButton(canvas, dpadRight, dpadRightPath, 1f, 0f, BTN_RIGHT)
     }
 
-    private fun drawSquareButton(canvas: Canvas, rect: RectF, dx: Float, dy: Float, id: Int) {
+    private fun drawSquareButton(canvas: Canvas, rect: RectF, path: Path, dx: Float, dy: Float, id: Int) {
         val pressed = id in pressedIds
         fillPaint.color = if (pressed) 0xFFBFF736.toInt() else 0xE61D2130.toInt()
-        canvas.drawRect(rect, fillPaint)
+        canvas.drawPath(path, fillPaint)
         strokePaint.color = if (pressed) Color.WHITE else 0xF2FFFFFF.toInt()
         strokePaint.strokeWidth = 3f * density
-        canvas.drawRect(rect, strokePaint)
+        canvas.drawPath(path, strokePaint)
 
         val cx = rect.centerX()
         val cy = rect.centerY()
@@ -599,11 +643,38 @@ class TouchControllerView @JvmOverloads constructor(
         return null
     }
 
-    private fun isDpadHit(x: Float, y: Float): Boolean {
-        if (squareDpad) {
-            return dpadUp.contains(x, y) || dpadDown.contains(x, y) ||
-                dpadLeft.contains(x, y) || dpadRight.contains(x, y)
+    private fun setDpadButton(
+        path: Path,
+        hit: AndroidRegion,
+        clip: AndroidRegion,
+        points: FloatArray
+    ) {
+        path.reset()
+        path.moveTo(points[0], points[1])
+        var i = 2
+        while (i < points.size) {
+            path.lineTo(points[i], points[i + 1])
+            i += 2
         }
+        path.close()
+        hit.setPath(path, clip)
+    }
+
+    private fun dpadDirectionAt(x: Float, y: Float): Int? {
+        if (!squareDpad || x < 0f || y < 0f || x >= viewWidth || y >= viewHeight) return null
+        val px = x.toInt()
+        val py = y.toInt()
+        return when {
+            dpadUpHit.contains(px, py) -> BTN_UP
+            dpadDownHit.contains(px, py) -> BTN_DOWN
+            dpadLeftHit.contains(px, py) -> BTN_LEFT
+            dpadRightHit.contains(px, py) -> BTN_RIGHT
+            else -> null
+        }
+    }
+
+    private fun isDpadHit(x: Float, y: Float): Boolean {
+        if (squareDpad) return dpadDirectionAt(x, y) != null
         val dx = x - dpadCx
         val dy = y - dpadCy
         // The whole round pad is a hit target. Corners count as diagonal
@@ -658,13 +729,8 @@ class TouchControllerView @JvmOverloads constructor(
 
     private fun dpadIdsFor(x: Float, y: Float): IntArray {
         if (squareDpad) {
-            return when {
-                dpadUp.contains(x, y) -> intArrayOf(BTN_UP)
-                dpadDown.contains(x, y) -> intArrayOf(BTN_DOWN)
-                dpadLeft.contains(x, y) -> intArrayOf(BTN_LEFT)
-                dpadRight.contains(x, y) -> intArrayOf(BTN_RIGHT)
-                else -> IntArray(0)
-            }
+            val id = dpadDirectionAt(x, y) ?: return IntArray(0)
+            return intArrayOf(id)
         }
         val dx = x - dpadCx
         val dy = y - dpadCy
