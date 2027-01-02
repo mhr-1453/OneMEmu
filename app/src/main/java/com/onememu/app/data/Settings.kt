@@ -39,7 +39,7 @@ object Settings {
         if (BuildConfig.FLAVOR == "tv") {
             GamepadSkin.NONE.id
         } else {
-            GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.ONEMEMU.id)).id
+            GamepadSkin.fromId(prefs(context).getString("gamepad_skin", GamepadSkin.CLASSIC.id)).id
         }
 
     fun setGamepadSkinId(context: Context, value: String) =

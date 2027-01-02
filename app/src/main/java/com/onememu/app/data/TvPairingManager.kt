@@ -31,11 +31,24 @@ object TvPairingManager {
     private var clientWriter: BufferedWriter? = null
 
     @Volatile
+    private var serverWriter: BufferedWriter? = null
+
+    @Volatile
+    private var serverPlatform: Platform? = null
+
+    @Volatile
+    var remotePlatform: Platform? = null
+        private set
+
+    @Volatile
     var connectedInfo: PairingInfo? = null
         private set
 
     @Volatile
     var maskListener: ((Int) -> Unit)? = null
+
+    @Volatile
+    var platformListener: ((Platform?) -> Unit)? = null
 
     private val clientExecutor = Executors.newSingleThreadExecutor()
 
@@ -77,13 +90,22 @@ object TvPairingManager {
                     }
                     writer.write("OK\n")
                     writer.flush()
-                    maskListener?.invoke(0)
-                    while (true) {
-                        val line = reader.readLine() ?: break
-                        if (line.startsWith("MASK ")) {
-                            val mask = line.substring(5).toIntOrNull() ?: 0
-                            maskListener?.invoke(mask)
+                    serverWriter = writer
+                    try {
+                        serverPlatform?.let { platform ->
+                            writer.write("PLATFORM ${platform.name}\n")
+                            writer.flush()
                         }
+                        maskListener?.invoke(0)
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.startsWith("MASK ")) {
+                                val mask = line.substring(5).toIntOrNull() ?: 0
+                                maskListener?.invoke(mask)
+                            }
+                        }
+                    } finally {
+                        if (serverWriter === writer) serverWriter = null
                     }
                 }
             } catch (_: Exception) {
@@ -96,6 +118,7 @@ object TvPairingManager {
         val socket = serverSocket
         serverSocket = null
         serverInfo = null
+        serverWriter = null
         maskListener?.invoke(0)
         try {
             socket?.close()
@@ -119,10 +142,42 @@ object TvPairingManager {
                 clientSocket = socket
                 clientWriter = writer
                 connectedInfo = info
+                remotePlatform = null
+                thread(name = "OneMEmuPlatformReader", isDaemon = true) {
+                    try {
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.startsWith("PLATFORM ")) {
+                                val value = line.substring(9)
+                                val platform = if (value == "NONE") {
+                                    null
+                                } else {
+                                    runCatching { Platform.valueOf(value) }.getOrNull()
+                                }
+                                remotePlatform = platform
+                                platformListener?.invoke(platform)
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
                 true
             }
         } catch (_: Exception) {
             false
+        }
+    }
+
+    fun setPlatform(platform: Platform?) {
+        serverPlatform = platform
+        val writer = serverWriter ?: return
+        clientExecutor.execute {
+            try {
+                writer.write("PLATFORM ${platform?.name ?: "NONE"}\n")
+                writer.flush()
+            } catch (_: Exception) {
+                serverWriter = null
+            }
         }
     }
 
@@ -146,6 +201,8 @@ object TvPairingManager {
 
     fun disconnect() {
         connectedInfo = null
+        remotePlatform = null
+        platformListener?.invoke(null)
         val socket = clientSocket
         clientSocket = null
         clientWriter = null

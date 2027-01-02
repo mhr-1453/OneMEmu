@@ -61,6 +61,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -495,6 +496,7 @@ private fun ExternalDevicesSettings() {
     var usbDevices by remember { mutableStateOf(usbDeviceNames(context)) }
     val scope = rememberCoroutineScope()
     var pairedInfo by remember { mutableStateOf(TvPairingManager.connectedInfo) }
+    var pairedPlatform by remember { mutableStateOf(TvPairingManager.remotePlatform) }
     var hostingInfo by remember { mutableStateOf(TvPairingManager.currentServerInfo()) }
     var pairingMessage by remember { mutableStateOf<String?>(null) }
     val bluetoothPermission = rememberLauncherForActivityResult(
@@ -522,6 +524,13 @@ private fun ExternalDevicesSettings() {
                 }
             }
         }
+    }
+    DisposableEffect(Unit) {
+        TvPairingManager.platformListener = { platform ->
+            scope.launch { pairedPlatform = platform }
+        }
+        pairedPlatform = TvPairingManager.remotePlatform
+        onDispose { TvPairingManager.platformListener = null }
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
@@ -609,7 +618,10 @@ private fun ExternalDevicesSettings() {
                 }
                 pairedInfo?.let { info ->
                     Text(
-                        text("Klasik gamepad bağlı: ${info.host}", "Classic gamepad connected: ${info.host}"),
+                        text(
+                            "Klasik gamepad bağlı: ${info.host} • ${pairedPlatform?.label ?: Platform.NES.label}",
+                            "Classic gamepad connected: ${info.host} • ${pairedPlatform?.label ?: Platform.NES.label}"
+                        ),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp
                     )
@@ -617,10 +629,13 @@ private fun ExternalDevicesSettings() {
                         factory = { ctx ->
                             TouchControllerView(ctx).apply {
                                 skin = GamepadSkin.CLASSIC
-                                platform = Platform.NES
+                                platform = pairedPlatform ?: Platform.NES
                                 hapticsEnabled = false
                                 onMaskChange = { mask -> TvPairingManager.sendMask(mask) }
                             }
+                        },
+                        update = { view ->
+                            view.platform = pairedPlatform ?: Platform.NES
                         },
                         modifier = Modifier.fillMaxWidth().height(420.dp),
                         onReset = {

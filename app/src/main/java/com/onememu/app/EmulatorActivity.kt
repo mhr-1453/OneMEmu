@@ -251,6 +251,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (::controller.isInitialized) {
             controller.hapticsEnabled = Settings.haptics(this)
             controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
+            TvPairingManager.setPlatform(controller.platform)
             applyControllerSkin()
         }
     }
@@ -359,6 +360,7 @@ class EmulatorActivity : AppCompatActivity() {
         controller = TouchControllerView(this)
         controller.hapticsEnabled = Settings.haptics(this)
         controller.platform = Platform.fromExtension(romPath.substringAfterLast('.', "").lowercase())
+        TvPairingManager.setPlatform(controller.platform)
         applyControllerSkin()
         controller.onMaskChange = { mask ->
             touchMask = mask
@@ -1693,6 +1695,7 @@ addMenuSection(content, text("DURUM", "STATE"))
 
     override fun onDestroy() {
         destroyed = true
+        TvPairingManager.setPlatform(null)
         TvPairingManager.maskListener = null
         resetFrames()
         if (::surfaceView.isInitialized) surfaceView.onPause()
