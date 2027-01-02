@@ -55,10 +55,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -205,7 +207,8 @@ internal fun RetroHomeTab(
     onLongPress: (GameEntry) -> Unit,
     onShowAll: (Platform?) -> Unit,
     showSearch: Boolean = true,
-    rowLimit: Int = 8
+    rowLimit: Int = 8,
+    firstCardFocusRequester: FocusRequester? = null
 ) {
     var query by remember { mutableStateOf("") }
     val trimmed = query.trim()
@@ -225,7 +228,14 @@ internal fun RetroHomeTab(
                     onPlay = onPlay,
                     onLongPress = onLongPress
                 )
-                else -> RetroHomeSections(games, onPlay, onLongPress, onShowAll, rowLimit)
+                else -> RetroHomeSections(
+                    games = games,
+                    onPlay = onPlay,
+                    onLongPress = onLongPress,
+                    onShowAll = onShowAll,
+                    rowLimit = rowLimit,
+                    firstCardFocusRequester = firstCardFocusRequester
+                )
             }
         }
     }
@@ -270,7 +280,8 @@ private fun RetroHomeSections(
     onPlay: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit,
     onShowAll: (Platform?) -> Unit,
-    rowLimit: Int
+    rowLimit: Int,
+    firstCardFocusRequester: FocusRequester? = null
 ) {
     val recents = remember(games) {
         games.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }
@@ -278,6 +289,7 @@ private fun RetroHomeSections(
     val platforms = remember(games) {
         Platform.entries.filter { platform -> games.any { it.platform == platform } }
     }
+    val firstRowIsRecents = recents.isNotEmpty()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 160.dp),
@@ -293,7 +305,8 @@ private fun RetroHomeSections(
                     seeAllCount = recents.size,
                     onPlay = onPlay,
                     onLongPress = onLongPress,
-                    onSeeAll = { onShowAll(null) }
+                    onSeeAll = { onShowAll(null) },
+                    firstCardFocusRequester = if (firstRowIsRecents) firstCardFocusRequester else null
                 )
             }
         }
@@ -308,7 +321,12 @@ private fun RetroHomeSections(
                     seeAllCount = platformGames.size,
                     onPlay = onPlay,
                     onLongPress = onLongPress,
-                    onSeeAll = { onShowAll(platform) }
+                    onSeeAll = { onShowAll(platform) },
+                    firstCardFocusRequester = if (!firstRowIsRecents && platform == platforms.firstOrNull()) {
+                        firstCardFocusRequester
+                    } else {
+                        null
+                    }
                 )
             }
         }
@@ -351,15 +369,20 @@ private fun platformTitle(platform: Platform): String = when (platform) {
     Platform.GBA -> "Game Boy Advance"
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun RetroGameRow(
     games: List<GameEntry>,
     seeAllCount: Int,
     onPlay: (GameEntry) -> Unit,
     onLongPress: (GameEntry) -> Unit,
-    onSeeAll: () -> Unit
+    onSeeAll: () -> Unit,
+    firstCardFocusRequester: FocusRequester? = null
 ) {
     LazyRow(
+        modifier = Modifier.then(
+            if (BuildConfig.FLAVOR == "tv") Modifier.focusRestorer() else Modifier
+        ),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -367,7 +390,12 @@ private fun RetroGameRow(
             RetroGameCard(
                 game = game,
                 onClick = { onPlay(game) },
-                onLongClick = { onLongPress(game) }
+                onLongClick = { onLongPress(game) },
+                focusRequester = if (firstCardFocusRequester != null && game.path == games.firstOrNull()?.path) {
+                    firstCardFocusRequester
+                } else {
+                    null
+                }
             )
         }
         item(key = "see-all") {
@@ -382,11 +410,13 @@ private fun RetroGameCard(
     game: GameEntry,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier.width(132.dp).height(176.dp)
+    modifier: Modifier = Modifier.width(132.dp).height(176.dp),
+    focusRequester: FocusRequester? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .shadow(8.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -505,6 +535,7 @@ private fun RetroSeeAllCard(count: Int, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun RetroSearchResults(
     games: List<GameEntry>,
@@ -528,7 +559,9 @@ private fun RetroSearchResults(
         )
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 132.dp),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(
+                if (BuildConfig.FLAVOR == "tv") Modifier.focusRestorer() else Modifier
+            ),
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 160.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -623,11 +656,14 @@ internal fun RetroBottomBar(
 internal fun RetroNavigationRail(
     tab: Tab,
     onSelect: (Tab) -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    requestInitialFocus: Boolean = true
 ) {
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(tab) {
-        runCatching { focusRequester.requestFocus() }
+    LaunchedEffect(tab, requestInitialFocus) {
+        if (requestInitialFocus) {
+            runCatching { focusRequester.requestFocus() }
+        }
     }
     val focusEntry = if (tab == Tab.Home || tab == Tab.Favorites || tab == Tab.Systems) tab else Tab.Home
     Column(

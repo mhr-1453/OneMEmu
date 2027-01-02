@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -113,6 +115,13 @@ private fun TvHomeScreen(
     var actionGame by remember { mutableStateOf<GameEntry?>(null) }
     var pendingRemove by remember { mutableStateOf<GameEntry?>(null) }
     var addFocused by remember { mutableStateOf(false) }
+    val firstCardFocus = remember { FocusRequester() }
+
+    LaunchedEffect(tab, libraryLoaded, games, actionGame) {
+        if (actionGame == null && tab == Tab.Home && libraryLoaded && games.isNotEmpty()) {
+            runCatching { firstCardFocus.requestFocus() }
+        }
+    }
 
     val selectTab: (Tab) -> Unit = { entry ->
         tab = entry
@@ -147,7 +156,8 @@ private fun TvHomeScreen(
         RetroNavigationRail(
             tab = tab,
             onSelect = selectTab,
-            onSettings = onSettings
+            onSettings = onSettings,
+            requestInitialFocus = !libraryLoaded || games.isEmpty() || tab != Tab.Home
         )
         Box(Modifier.weight(1f).fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
@@ -176,7 +186,8 @@ private fun TvHomeScreen(
                                     }
                                 },
                                 showSearch = true,
-                                rowLimit = 5
+                                rowLimit = 5,
+                                firstCardFocusRequester = firstCardFocus
                             )
                             Tab.Recents -> RecentsTab(
                                 games = games,
