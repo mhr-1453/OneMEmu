@@ -129,6 +129,9 @@ class TouchControllerView @JvmOverloads constructor(
     private val neon: Boolean
         get() = skin == GamepadSkin.NEON
 
+    private val classic: Boolean
+        get() = skin == GamepadSkin.CLASSIC
+
     private val accentColor: Int
         get() = when {
             skin == GamepadSkin.CLASSIC -> 0x99FFFFFF.toInt()
@@ -222,20 +225,33 @@ class TouchControllerView @JvmOverloads constructor(
         val u = minOf(fw, fh) / 360f
 
         val portrait = fh > fw
-        val classicPortrait = portrait && skin == GamepadSkin.CLASSIC
+        val classicPortrait = portrait && classic
         val classicPortraitShift = if (classicPortrait) 40f * u else 0f
         val bottomOffset = (if (portrait) 70f * u else 30f * u) + classicPortraitShift
         val sideOffset = if (portrait) 20f * u else 42f * u
         val dpadMargin = if (portrait) 30f * u else 42f * u
 
-        dpadR = if (classicPortrait) 70f * u else 64f * u
-        dpadThick = if (classicPortrait) 34f * u else 30f * u
+        dpadR = when {
+            classicPortrait -> 74f * u
+            classic -> 68f * u
+            else -> 64f * u
+        }
+        dpadThick = when {
+            classicPortrait -> 36f * u
+            classic -> 34f * u
+            else -> 30f * u
+        }
         dpadCx = dpadR + dpadMargin
         dpadCy = fh - dpadR - bottomOffset
 
-        abxyR = if (classicPortrait) 30f * u else 32f * u
+        abxyR = when {
+            classicPortrait -> 32f * u
+            classic -> 35f * u
+            else -> 32f * u
+        }
         abxyOff = when {
             classicPortrait -> 56f * u
+            classic -> 62f * u
             portrait -> 48f * u
             else -> 58f * u
         }
@@ -396,6 +412,7 @@ class TouchControllerView @JvmOverloads constructor(
         arrowPath.close()
         fillPaint.color = when {
             pressed && neon -> accentColor
+            pressed && classic -> 0xFFFFFFFF.toInt()
             pressed -> 0xFFBFF736.toInt()
             neon -> 0xFFB8C3D6.toInt()
             else -> 0xF2FFFFFF.toInt()
@@ -411,12 +428,14 @@ class TouchControllerView @JvmOverloads constructor(
         }
         fillPaint.color = when {
             pressed -> color
+            classic -> 0xB3111827.toInt()
             neon -> 0xB3111827.toInt()
             else -> 0xCC141824.toInt()
         }
         canvas.drawCircle(cx, cy, abxyR, fillPaint)
         strokePaint.color = when {
             pressed -> Color.WHITE
+            classic -> 0xCCFFFFFF.toInt()
             else -> color
         }
         strokePaint.strokeWidth = 3.5f * density
@@ -424,6 +443,7 @@ class TouchControllerView @JvmOverloads constructor(
         strokePaint.strokeWidth = 3f * density
         textPaint.color = when {
             pressed -> 0xFF16161E.toInt()
+            classic -> Color.WHITE
             else -> color
         }
         val ty = cy - (textPaint.ascent() + textPaint.descent()) / 2f
@@ -506,7 +526,7 @@ class TouchControllerView @JvmOverloads constructor(
             if (!region.circle) continue
             if (region === dpadRegion) {
                 if (isDpadHit(x, y)) return region
-            } else if (hypot(x - region.cx, y - region.cy) <= region.radius * 1.2f) {
+            } else if (hypot(x - region.cx, y - region.cy) <= region.radius * (if (classic) 1.35f else 1.2f)) {
                 return region
             }
         }
@@ -518,7 +538,7 @@ class TouchControllerView @JvmOverloads constructor(
         val dy = y - dpadCy
         // The whole round pad is a hit target. Corners count as diagonal
         // presses, so the D-pad is forgiving and easy to use on a touchscreen.
-        return hypot(dx, dy) <= dpadR * 1.06f
+        return hypot(dx, dy) <= dpadR * (if (classic) 1.15f else 1.06f)
     }
 
     private fun assign(pointerId: Int, x: Float, y: Float) {

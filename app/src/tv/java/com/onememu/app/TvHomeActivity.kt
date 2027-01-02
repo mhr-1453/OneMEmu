@@ -5,7 +5,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -114,12 +117,16 @@ private fun TvHomeScreen(
     var selectedSystem by remember { mutableStateOf<Platform?>(null) }
     var actionGame by remember { mutableStateOf<GameEntry?>(null) }
     var pendingRemove by remember { mutableStateOf<GameEntry?>(null) }
-    var addFocused by remember { mutableStateOf(false) }
     val firstCardFocus = remember { FocusRequester() }
+    val addGameFocus = remember { FocusRequester() }
 
     LaunchedEffect(tab, libraryLoaded, games, actionGame) {
-        if (actionGame == null && tab == Tab.Home && libraryLoaded && games.isNotEmpty()) {
-            runCatching { firstCardFocus.requestFocus() }
+        if (actionGame == null && tab == Tab.Home && libraryLoaded) {
+            if (games.isEmpty()) {
+                runCatching { addGameFocus.requestFocus() }
+            } else {
+                runCatching { firstCardFocus.requestFocus() }
+            }
         }
     }
 
@@ -139,25 +146,12 @@ private fun TvHomeScreen(
             onLibraryChanged()
         }
     }
-    val addFocusModifier = Modifier
-        .onFocusChanged { addFocused = it.isFocused }
-        .then(
-            if (addFocused) {
-                Modifier.border(
-                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                    RoundedCornerShape(24.dp)
-                )
-            } else {
-                Modifier
-            }
-        )
-
     Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         RetroNavigationRail(
             tab = tab,
             onSelect = selectTab,
             onSettings = onSettings,
-            requestInitialFocus = !libraryLoaded || games.isEmpty() || tab != Tab.Home
+            requestInitialFocus = !libraryLoaded || tab != Tab.Home
         )
         Box(Modifier.weight(1f).fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
@@ -216,19 +210,18 @@ private fun TvHomeScreen(
                         }
                     }
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TvAddGameButton(
+                        onClick = onAddRom,
+                        focusRequester = addGameFocus
+                    )
+                }
             }
-            ExtendedFloatingActionButton(
-                onClick = onAddRom,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(24.dp)
-                    .then(addFocusModifier),
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(text("Oyun ekle", "Add game")) },
-                shape = RoundedCornerShape(24.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
         }
     }
 
@@ -287,6 +280,50 @@ private fun TvHomeScreen(
                     Text(text("İptal", "Cancel"))
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun TvAddGameButton(
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        modifier = Modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .clip(shape)
+            .background(
+                if (focused) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.primary
+            )
+            .border(
+                BorderStroke(
+                    if (focused) 3.dp else 1.dp,
+                    if (focused) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.primary
+                ),
+                shape
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Filled.Add,
+            contentDescription = null,
+            tint = if (focused) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onPrimary
+        )
+        Text(
+            text("Oyun ekle", "Add game"),
+            color = if (focused) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onPrimary,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
         )
     }
 }

@@ -524,6 +524,20 @@ private fun ExternalDevicesSettings() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(
+            text("Bağlı cihazlar", "Connected devices"),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text(
+                "Gamepad, Bluetooth, USB ve TV QR eşleştirme durumları.",
+                "Gamepad, Bluetooth, USB and TV QR pairing status."
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp
+        )
         if (isTvDevice(context) || tvVariant) {
             SettingsCard(
                 if (tvVariant) text("TV QR kodu", "TV QR code") else text("TV eşleştir", "Pair TV")
@@ -532,6 +546,14 @@ private fun ExternalDevicesSettings() {
                     text("Telefon, bu TV’nin QR kodunu tarayarak klasik oyun kolu olabilir.", "Your phone can scan this TV’s QR code to become a classic gamepad."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
+                )
+                Text(
+                    text(
+                        if (hostingInfo != null) "QR kodu gösteriliyor." else "QR kod göster butonuyla eşleştirmeyi başlat.",
+                        if (hostingInfo != null) "QR code is visible." else "Start pairing with Show QR code."
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp
                 )
                 Button(onClick = {
                     scope.launch {
@@ -641,6 +663,12 @@ private fun ExternalDevicesSettings() {
                 Text(
                     text("Eşleştirilmiş: ${bluetoothDevices.joinToString(", ")}", "Paired: ${bluetoothDevices.joinToString(", ")}"),
                     color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp
+                )
+            } else {
+                Text(
+                    text("Eşleştirilmiş Bluetooth cihazı bulunamadı.", "No paired Bluetooth device found."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
             }
